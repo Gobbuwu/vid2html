@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+vendor/seek2mp4/node_modules/
+ml_worker/.venv/
+ml_worker/__pycache__/
+*.pyc
+
+# Build artifacts
+dist/
+build/
+*.node
+*.obj
+*.pdb
+*.exp
+*.lib
+
+# Outputs & local media
+out/
+tmp/
+*.mp4
+*.mkv
+*.webm
+*.wav
+*.mp3
+
+# Environment & OS
+.env
+.env.local
+.DS_Store
+Thumbs.db

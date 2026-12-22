@@ -1,0 +1,45 @@
+# Feature Specification: Local Video-to-HTML Compiler (v1)
+
+## 1. User Workflow & CLI Contract
+A local Windows CLI (`vid2html`) that accepts either a local video file (`.mp4`, `.mkv`, `.webm`) or a YouTube URL (ingested via `yt-dlp`).
+
+```bash
+vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-loops 2] [--vlm-url http://127.0.0.1:8080/v1]
+```
+
+## 2. Output Bundle Structure
+- `index.html`: Pure semantic HTML5 + inline CSS + `<script type="application/ld+json" id="transcript">` + `<script src="./seek-runtime.js"></script>`.
+- `seek-runtime.js`: Static, audited runtime exposing `window.seek(t)` to toggle active scenes/states.
+- `scene-ir.json`: Intermediate representation (shot cuts, OCR boxes, UI elements, fitted easing curves, transcript) for debugging and re-synthesis.
+- `assets/`: Full-resolution `.webp` keyframes (for live-action segments) and cropped raster sprites (for unvectorizable icons/PiP/photos inside 2D segments).
+- `report.json`: Verification metrics (token count, compression ratio vs. 1 FPS video, OCR coverage %, Stage 4 SSIM/PSNR per 2D shot, total runtime).
+
+## 3. Functional Requirements
+
+### FR-1: Zero-Copy GPU Ingestion & Scene Routing (Stage 1)
+- Decode H.264, HEVC, and AV1 video streams into VRAM NV12 via Media Foundation NVDEC.
+- Extract 4x4 optical flow vectors via `nvofapi64.dll` (D3D11) to detect shot cuts, UI state transitions, and active dirty-region bounding boxes.
+- Automatically classify each shot into `2d_structured` (screencast, slide, chart, 2D motion) or `live_action` (talking head, real-world footage) using static-pixel persistence and flow entropy.
+
+### FR-2: Local Vision Grounding & Audio Alignment (Stage 2)
+- Extract audio track without FFmpeg (`extractMp4AudioTrack()` or `yt-dlp` audio stream) and generate word-level timestamped transcript via local Whisper (`faster-whisper` / `whisper.cpp`).
+- Run local ONNX/TensorRT OCR on adaptive keyframes to extract verbatim text and bounding boxes (zero VLM text hallucination).
+- For `2d_structured` shots, extract UI widget hierarchy (local OmniParser / lightweight detector) and fit CSS `cubic-bezier()` easing curves from Stage 1 optical flow vectors.
+
+### FR-3: Hybrid Semantic HTML Synthesis (Stage 3)
+- Query the local VLM (via OpenAI-compatible API) using `SceneIR` + keyframe contact sheets to synthesize:
+  - **For `2d_structured` shots:** Semantic DOM (`<header>`, `<nav>`, `<main>`, `<code>`, `<table>`, `<svg>`) with exact verbatim OCR text and `data-t-start` / `data-t-end` attributes.
+  - **For `live_action` shots:** Compact `<section data-scene="live" data-t-start="..." data-t-end="...">` containing aligned transcript, on-screen OCR, dense semantic description, and `<img>` references to `assets/*.webp`.
+- Enforce a strict HTML validator that rejects any `<script>` tags, inline JS handlers, or base64 data URIs before Stage 4.
+
+### FR-4: Closed-Loop GPU Verification & Surgical Repair (Stage 4)
+- Launch warm `seek2mp4` Electron 45.0.0 OSR daemon (pinned to NVIDIA `LUID`) and render `2d_structured` verification timestamps into D3D11 shared textures using `#__mk` marker sync.
+- Run HLSL `csVerifyFrameDiff` in VRAM against Stage 1 NV12 reference frames to compute PSNR, 8x8 SSIM, and worst-tile error crops (masking any PiP webcam boxes).
+- If a `2d_structured` shot fails acceptance gates, pass only the top 3 worst-error crops + diff diagnostics back to the local VLM for targeted declarative HTML/CSS repair (capped at `--max-repair-loops`, default 2).
+
+## 4. Acceptance Criteria (Definition of Done for v1)
+1. **Token Compression:** On a 60-second 1080p mixed YouTube tutorial (screencast + talking head), `index.html` must be **<= 8,000 tokens** (>= 15x reduction vs. 1 FPS frame-based vision APIs).
+2. **Verbatim Text Accuracy:** >= 95% exact-match F1 between Stage 2 OCR text and rendered `index.html` text content on `2d_structured` shots.
+3. **Visual Layout Verification:** >= 0.88 SSIM on `2d_structured` shots (outside masked PiP regions) after <= 2 repair loops, with Stage 4 render+diff completing in **< 5 seconds per loop** on the RTX 3060 Laptop.
+4. **Stability & Memory:** Zero VRAM OOM crashes and zero leaked D3D11/NT handles across a 10-video sequential batch on the 6 GB RTX 3060 Laptop.
+5. **Security:** HTML validator rejects 100% of injected `<script>` / `on*=` payloads in automated tests; Electron OSR makes zero outbound network requests.
