@@ -1,11 +1,12 @@
 # Implementation Tasks: vid2html (v1)
 
 ## Phase 0: Repo Scaffolding, Hardware Pinning & Security Harness
-- [ ] **T0.1** Initialize repo with `.specify/` docs and vendor `TongDucThanhNam/seek2mp4` (v0.2.9, Apache-2.0) into `vendor/seek2mp4/`.
-- [ ] **T0.2** Verify MSVC + Windows SDK + `node-gyp` build of `seek2mp4_gpu.node` on the Lenovo 16ACH6H (RTX 3060).
+- [x] **T0.1** Initialize repo with `.specify/` docs and vendor `TongDucThanhNam/seek2mp4` (v0.2.9, Apache-2.0) into `vendor/seek2mp4/`.
+- [x] **T0.2** Verify MSVC + Windows SDK + `node-gyp` build of `seek2mp4_gpu.node` on the Lenovo 16ACH6H (RTX 3060).
 - [ ] **T0.3** Implement explicit DXGI `LUID` adapter matching in `seek2mp4_gpu.node` to guarantee NVIDIA dGPU binding over the AMD Radeon iGPU.
-- [ ] **T0.4** Build the static `src/runtime/seek-runtime.js` (`window.seek(t)` declarative state toggler) and the strict HTML validator (blocks `<script>`, `on*=`, `data:image/` base64).
-- [ ] **T0.5** Wrap Electron 45 OSR in a Windows Job Object with offline CSP (`default-src 'none'`) and run a 100-iteration hot-reload leak test (verify 0 VRAM/handle leaks).
+  - Implemented, and verified on the RTX 3060 (D3D11, Electron OSR, Media Foundation, NVOFA). Open: the check against a live AMD iGPU, which Windows does not list while the laptop runs in discrete-GPU-only mode. Switch to hybrid graphics and run `npm run test:gpu`.
+- [x] **T0.4** Build the static `src/runtime/seek-runtime.js` (`window.seek(t)` declarative state toggler) and the strict HTML validator (blocks `<script>`, `on*=`, `data:image/` base64).
+- [x] **T0.5** Wrap Electron 45 OSR in a Windows Job Object with offline CSP (`default-src 'none'`) and run a 100-iteration hot-reload leak test (verify 0 VRAM/handle leaks).
 
 ## Phase 1: Stage 1 Native GPU Ingestion & Scene Gate
 - [ ] **T1.1** Expose `openReferenceVideo(path)` in `seek2mp4_gpu.node` (reusing `IMFSourceReader` NVDEC for H.264/HEVC/AV1).

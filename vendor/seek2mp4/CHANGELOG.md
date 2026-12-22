@@ -1,0 +1,141 @@
+# Changelog
+
+Each release on npm has a section here, newest first. The release workflow publishes a version only when this file has a `## <version>` section for it, and uses that section as the GitHub release notes.
+
+## 0.2.9 - 2026-12-21
+
+AMD and Intel GPUs on Windows machines with leftover NVIDIA driver files.
+
+- **Do not mistake leftover NVIDIA DLLs for Direct NVENC on non-NVIDIA GPUs.** On a Windows machine with an AMD Radeon RX 9060 XT and leftover `nvEncodeAPI64.dll` / `nvofapi64.dll` files (no usable NVIDIA device), the native addon reported `nvencAvailable: true` with `nvencEngines: 1` because loading `nvEncodeAPI64.dll` succeeded. `setup` and `render` then chose Direct NVENC on the AMD adapter, which produced no segments and failed with `ENOENT ... seg-0000.mp4`. Both the native addon (`queryCapabilities` and `hasNativeNvenc`) and TypeScript (`sanitizeNvencForVendor` for live and cached caps, plus `hasNativeNvencFast`) now only trust NVENC/NVOF when the render adapter vendor is NVIDIA (`0x10de`) or unknown (`0`). Hybrid machines keep their NVML device list so the `gpu-adapter` check still fires. A unit test covers non-NVIDIA vendor rejection (it failed before this change).
+
+## 0.2.8 - 2026-12-20
+
+View Transitions on a loaded machine.
+
+- **View Transitions start on the same frame however busy the machine is.** Chromium starts the `::view-transition-*` animations at a rendering update of its own. When the request for the next frame came late (a loaded machine; seen on macOS CI with two workers), the animations started between two frames and were pinned to the previous frame's time, so the whole transition ran one frame early and two renders of the same page could differ. They now start at the next frame, as they did whenever the frame request came on time; renders that were not affected keep the same bytes. A test delays one frame request by 400 ms and requires the same bytes (it failed before this change). Research round 60 of `docs/PERFORMANCE-RESEARCH.md`.
+
+## 0.2.7 - 2026-12-20
+
+Repeatable libx264 output, and Windows with an Intel iGPU in the README chart.
+
+- **libx264 writes the same bytes for the same frames.** x264's lookahead thread decides the frame types and QPs of the last frames of a segment depending on when it sees the end of input, so under CPU load the same frames now and then encoded to different bytes: 0–0.5% of encodes of a 30-frame segment on GitHub's Linux runners, and three different files in four renders of `dom-motion` 6 s with `--encoder x264` on an Intel i3-7100T. It broke byte-identical output across worker counts, and was the rare Linux CI failure of the `compositeTransforms:false` w=1/w=2 test (the frames handed to ffmpeg were identical; the encoder was not). seek2mp4 now runs libx264 with `-threads 3 -x264-params sync-lookahead=0`: 30,000 of 30,000 encodes under load gave the same bytes, and 4 of 4 renders on the i3-7100T. A unit test keeps the arguments.
+  - **Speed:** whole renders on the CPU backend (Linux, macOS, Colab) are unchanged, since libx264 is not their bottleneck. Where it is (Windows without a hardware encoder, `--encoder x264`), encoding is 5–11% slower; `dom-motion` 6 s on the i3-7100T 9.17 → 9.89 s. Direct NVENC and Direct QuickSync do not use libx264.
+  - **Output:** file sizes are unchanged, but libx264 output bytes differ from 0.2.6. Measurements and the rejected options (one thread: 25–30% slower; sliced threads; `weightp=0`) are in research round 59 of `docs/PERFORMANCE-RESEARCH.md`.
+- **README chart:** Windows with an Intel iGPU through Direct QuickSync (Core i3-7100T, HD 630): 3.9x Playwright without blur, 4.5x with 8-subframe blur.
+
+## 0.2.6 - 2026-12-20
+
+The CPU backend on Windows machines with an NVIDIA GPU, and `bench` on the CPU backend.
+
+- **`SEEK2MP4_BACKEND=cpu` works on Windows with an NVIDIA GPU.** The CPU backend chose Direct NVENC whenever the native addon found an NVIDIA GPU, so no worker wrote the segment files and every render failed with `ENOENT ... seg-0000.mp4`. This is the fallback that `setup` and the docs suggest over SSH, where Chromium cannot reach the GPU. The CPU backend now encodes through ffmpeg there (`h264_nvenc`, or libx264), as on Linux. Intel and AMD machines were not affected. A unit test covers the choice.
+- **`seek2mp4 bench` runs the worker count a render would on the CPU backend.** It always cut 2 s segments, while `render` sizes CPU-backend segments to its workers, so on CPUs with more than 4 threads bench ran fewer workers than a render of the same clip (3 instead of 6 on a 12-thread CPU) and reported a slower time. The GPU path is unchanged.
+
+## 0.2.5 - 2026-12-20
+
+Direct QuickSync on Intel GPUs, the frozen-page check on every encoder, and fixes from testing on a real Intel laptop.
+
+- **Direct QuickSync: Intel GPUs encode without leaving the GPU.** On Windows with an Intel GPU, the Media Foundation H.264 encoder of the Intel driver now takes the NV12 frames straight from VRAM, as Direct NVENC does on NVIDIA, and seek2mp4 writes the MP4 itself: no readback, no pipe and no ffmpeg (ffmpeg becomes optional there; `setup` says so). It uses Intel's low-power encoder (VDENC), fixed-function hardware that leaves the 3D engine to Chromium; the main encoder searches motion on that engine and was 12-18% slower (`SEEK2MP4_MF_LOWPOWER=0` selects it). Intel HD Graphics 630 (i3-7100T), 1080x1920@60: `dom-motion` 6 s 8.23 s in 0.2.3 → 3.49 s (3.91x faster than Playwright screenshots, was 1.66x), 2 s with 8-subframe blur 12.89 → 7.95 s (4.47x), canvas reel 15 s 34.9 → 26.5 s. `renderStream()`, `-o -`, CMAF, the warm renderer and the daemon work on it, and the Windows test suite runs them there. Like Direct NVENC it encodes at constant QP (14), so file size against ffmpeg's ICQ depends on the page: `dom-motion` 12 s 10.5 MB against 14.8 MB, the canvas reel 101 MB against 37 MB; `--qp 18` gives smaller files at the same speed. `SEEK2MP4_MF=0` goes back to `h264_qsv` through ffmpeg. The same path can drive AMD's encoder with `SEEK2MP4_MF=1`; it is off by default because it has not run on an AMD GPU.
+- **Frozen pages fail on every encoder.** `STATIC_OUTPUT` (a virtual-time render whose frames never change) was checked only on the ffmpeg path, so with Direct NVENC a paused player page rendered as a still video with exit code 0. Direct NVENC and Direct QuickSync now compare the frames on the GPU (a 64-bit digest per frame, stopped as soon as two differ, so moving pages pay for about two frames per segment). `--allow-static` still turns it off.
+- **GPU rasterization is off on Intel GPUs.** On the HD 630 it drew a small stray block in about 1 frame in 400 and was slower than Chromium's software raster; canvas stays GPU-accelerated. `SEEK2MP4_GPU_RASTER=1` turns it back on (`0` turns it off elsewhere).
+- **libx264 is faster on the Windows GPU path:** preset `veryfast` by default, as on the CPU backend (`medium` before; `--preset quality` keeps `medium`, `fast` uses `superfast`). HD 630, `dom-motion` 6 s with `--encoder x264`: 18.42 → 9.25 s.
+- **Setup over SSH.** Windows runs SSH sessions and services in session 0, where Chromium cannot reach the GPU. When setup finds no usable GPU there, it now says so and suggests running in the desktop session, instead of only suggesting `SEEK2MP4_BACKEND=cpu`.
+- **Daemon token file is private.** The daemon's state folder is created with mode `0700` and its token file with `0600` (both were default permissions), so other users on a shared Linux or macOS machine cannot read the token and send render requests.
+- **Skill and docs:** the skill no longer says the frozen-page check is skipped with Direct NVENC, and describes Direct QuickSync; setup's message for GPUs without a direct encoder no longer quotes old numbers. The Intel numbers in `docs/benchmarks.md` and the README are for 0.2.5, and the Intel byte-repeatability limit is described as measured (`docs/pages.md`).
+
+## 0.2.4 - 2026-12-20
+
+Faster QuickSync encoding, first numbers for an Intel iGPU, and a trust warning for agents.
+
+- **QuickSync (Intel) renders faster.** Each `h264_qsv` ffmpeg process takes about 375 ms to start, and at every segment boundary capture waited for the previous segment's ffmpeg to take its last frames. The next segment's ffmpeg now starts while the previous one finishes. Intel HD Graphics 630 (i3-7100T), 1 worker: `dom-motion` 1080x1920@60 12 s 12.4 → 11.3 s, 6 s 6.5 → 5.9 s; canvas reel 15 s 29.5 → 28.5 s. Same bytes as 0.2.3. While two processes overlap, frame data waiting for ffmpeg is capped at 256 MB (`SEEK2MP4_YUV_BACKLOG_MB`): peak memory 772 MB, against 831 MB in 0.2.3. `SEEK2MP4_FF_OVERLAP=0` restores the old behaviour; libx264, AMF and NVENC through ffmpeg are unchanged unless that variable is set.
+- **Skill (`seek2mp4 skill`):** Intel and AMD are no longer described as "several times slower": it gives the HD 630 numbers and says AMD is untested. It also notes that over SSH (Windows session 0) Chromium may not reach the GPU, that the frozen-frame check does not run yet with Direct NVENC, and that agents should render only pages the user gave them or wrote for them, because pages run without Chromium's sandbox.
+- **Docs:** `SECURITY.md`; issue forms that ask for `seek2mp4 setup --json`; a README warning about untrusted pages; numbers for Windows with an Intel iGPU (HD 630: 1.7x faster than Playwright screenshots without blur, 2.8x with 8-subframe blur) and its byte repeatability; paths that are not measured yet (Intel/AMD before this release, GPUs with several NVENC engines) are marked as such.
+
+## 0.2.3 - 2026-12-19
+
+Faster 8-subframe blur on short clips, WebGL on macOS, and a determinism fix.
+
+- **8-subframe motion blur on short clips is fast again.** Since 0.2.0 a one-shot render of a clip up to 8 s long started at most 2 workers, because each extra worker costs 150-200 ms of driver start-up. The cap counted only the clip's length, so a 6 s clip with `--subframes 8` (8 captures per frame) ran on 2 workers instead of 3. It now counts capture work, duration x subframes (`--nvof` counts 1). RTX 5060 desktop, `dom-motion` 6 s 1080x1920@60, `--subframes 8`: 3.04 s in 0.2.2, 1.92 s now (2.25 s in 0.1.1), 14.5x faster than Playwright screenshots with the same blur. Without blur and with `--nvof` nothing changes (0.90 s, same bytes).
+- **macOS: WebGL pages render.** SwiftShader cannot start on macOS, so WebGL pages came out blank. The CPU backend now runs WebGL through ANGLE's Metal backend there, with software compositing kept for repeatable output; `SEEK2MP4_CPU_WEBGL=swiftshader` forces SwiftShader. `setup` reports the Metal renderer. Checked with the full test suite on GitHub's macOS arm64 runners (virtual machines), not yet on a physical Mac or an Intel Mac.
+- **Compositor recovery no longer lets a wrong-size frame through.** When a page's compositor stops producing frames during a segment reset, the worker resizes its window by 1 px and back. It did not wait for the page to see the restored size, so a seek could lay out from the wrong viewport and its frame was accepted. It now waits until `innerWidth`/`innerHeight` are back, then resets the segment again. `--stats` and `SegmentStats` report `compositorKicks`.
+- **Docs:** the README leads with speed and motion blur, with a 42 s explainer rendered by seek2mp4 (`examples/intro`) and a benchmark chart; numbers for the RTX 5060 desktop, a 4-vCPU Linux VM and Colab; macOS installation, marked as checked only on GitHub's runners. Two known determinism limits. On the Windows GPU path with `--subframes`, frames that a second worker renders for a slow segment (cooperative straggler rendering) can differ slightly between runs: on an RTX 5060, `dom-motion` with 2 workers gave different bytes in the last 41-42 frames (46 dB PSNR on the worst frame), while 1 and 3 workers gave the same bytes every time; `SEEK2MP4_COOP_STEAL=0` turns that rendering off. On the CPU backend, canvas text whose variable-font weight changes every frame depends on the worker count (50 dB on the worst frame). LICENSE and NOTICE name the copyright holder.
+
+## 0.2.2 - 2026-12-19
+
+Player pages, and benchmark numbers for Linux and Colab.
+
+- **Player pages render as they are.** Many generated "video" pages are players: a `<canvas>` inside a frame of play, scrub and export buttons, with a `requestAnimationFrame` loop whose clock only moves while playing. Under virtual time they rendered as a still video (`STATIC_OUTPUT` since 0.2.1).
+  - **`--element <selector>`** renders one element alone: it fills the frame and the rest of the page is hidden. Its ancestors lose the properties that would trap or restyle it (`transform`, `backdrop-filter`, `opacity`, ...), and a `<canvas>`, `<video>` or `<img>` keeps its aspect ratio. Without `--width`/`--height`, the CLI takes the element's own size, such as a canvas's `width`/`height` attributes.
+  - **Automatic play click.** With `--seek auto`, when a page with no seek API runs on virtual time, seek2mp4 clicks a lone play control (a label starting with ▶, or "Play", "Start", "Phát", "Bắt đầu") at time 0, before the first frame, and says so on stderr. Pause, replay, record and export buttons are never pressed; when two controls match, none is.
+  - **`--click <selector>`** (repeatable) chooses the controls to click instead; `--click none` turns the automatic click off. API: `element` and `click` options.
+- **`seek2mp4 bench` runs the worker count a render would.** It computed its own default with the Windows GPU inputs, so on Linux it ran fewer workers than `render`: 2 instead of 3 on a 4-vCPU VM (about 6% slower), 1 instead of 2 on a Colab T4. It now leaves the choice to the renderer.
+- **Docs:** `seek2mp4 bench` numbers for a 4-vCPU Linux VM (21.9 s, 1.49x faster than Playwright screenshots into ffmpeg on the same VM), Colab CPU (127 s) and Colab T4 (84 s); Colab images from December 17, 2026 need Chromium's libraries installed first (`apt-get install` line in the README).
+
+## 0.2.1 - 2026-12-19
+
+Fixes from testing 0.2.0 on a Linux container without a GPU.
+
+- **A player page no longer renders as a still video with exit code 0.** Under virtual time, a page whose `requestAnimationFrame` loop only moves time while playing produced a full-length MP4 of frame 0. seek2mp4 now hashes every source frame before encoding and fails with `STATIC_OUTPUT` (no output file) when a virtual-time render never changes, unless `--allow-static` is passed. A page that starts moving late is not affected. The check runs on the ffmpeg encode path, not yet on Windows Direct NVENC.
+- **`window.__fx` bridge.** `--seek auto` (and the new `--seek fx-bridge`) recognises `window.__fx = { bridge: 1, ready, duration, fps, seek }`, waits for `ready === true` and renders through `__fx.seek(t)`: no adapter script or HTTP server needed. The CLI takes `--duration` and `--fps` from `__fx` when they are left out (`probePage()` in the API).
+- **`--query <k=v>`** adds a query string to the entry URL, local files included (`--query render=1`).
+- **`seek2mp4 skill` prints the skill and writes nothing.** It used to run the unpinned third-party `npx -y skills add`, which wrote `.agents/`, `.claude/` and `skills-lock.json` (pointing at the npx cache) into the current folder. `seek2mp4 skill --install [--dir <folder>]` now copies the skill itself (default `~/.claude/skills/seek2mp4/`), lists each file first and writes no lock file. The install prompt in the README says so.
+- **Docs:** the CPU backend's default segment length (`duration / 6` within 1-2 s, or `duration / 12` with subframe blur) was documented as 2 s.
+
+## 0.2.0 - 2026-12-18
+
+Changes since 0.1.3, the previous npm release. Versions 0.1.4 to 0.1.22 were development versions and were not published.
+
+### Runs on Linux, macOS, containers and Colab
+
+- **Portable CPU backend.** On any machine that is not Windows, or with `SEEK2MP4_BACKEND=cpu`, seek2mp4 captures from Chromium's software compositor, converts to YUV in WASM SIMD and encodes through ffmpeg. No GPU and no display server are needed. Windows with a D3D11 GPU keeps the GPU path. See [docs/cpu-backend.md](https://github.com/TongDucThanhNam/seek2mp4/blob/main/docs/cpu-backend.md).
+- The npm package no longer declares `"os": ["win32"]`, so `npx -y seek2mp4` installs on Linux and macOS.
+- On Linux with an NVIDIA driver (Colab T4/L4, cloud VMs), `setup` checks that WebGL can run on the GPU and then uses it for pages that use WebGL. Compositing stays in software, which keeps output deterministic. `SEEK2MP4_CPU_WEBGL=nvidia|swiftshader` overrides the choice.
+- Measured on Colab: 1.7x faster than Playwright on the CPU runtime and 2.2x on a T4 for a DOM page. On a T4, WebGL pages are 14x faster.
+- With a hardware encoder reached through ffmpeg (NVENC, QSV, AMF), the CPU backend uses every core for capture.
+- `setup` saves its encoder probes, so `render` no longer runs ffmpeg probes on every call.
+- On Linux, `setup` prints the `apt-get` command when Chromium's system libraries are missing.
+
+### Pages without `window.seek`
+
+- **Virtual time.** Pages that animate with CSS, WAAPI, `requestAnimationFrame` or timers render deterministically without `window.seek`.
+- `--allow-static` renders a page with no detected animation driver.
+- `--load-timeout <ms>` sets the timeout for page load and `window.ready`.
+
+### Speed
+
+- One Electron process per worker by default (canvas reel -41%).
+- Workers share one segment queue, and finished workers help with the last segment, so no worker sits idle.
+- Transform compositing is on by default. Turn it off with `--no-composite-transforms`.
+- `--graphite` is an opt-in Skia Graphite raster (heavy canvas 2D about 2.5x faster).
+- WebGL pages use a 360 Hz paint rate at 3 or more workers.
+- Lower fixed cost for one-shot CLI renders.
+- Virtual-time fast-forward is cheaper.
+- `--stats` prints a per-segment Gantt chart.
+- `SEEK2MP4_TRACE_DIR` writes Chromium traces.
+
+### Fixes
+
+- A one-microtask same-rAF guard doubled the frame time on timer, async and video pages.
+- `requestIdleCallback` inside `window.seek` hung until the watchdog fired.
+- `OffscreenCanvas.convertToBlob` stalled for 1 s per call.
+- `<img loading=lazy>` drew late and differently from run to run.
+- WAAPI `playbackRate`, `reverse` and `startTime` were ignored.
+- ScrollTimeline and ViewTimeline animations were paused.
+- View Transitions hid the frame marker.
+- SVG SMIL crashed or drifted.
+- `<video>` drawn into canvas, WebGL or WebGPU showed the wrong frame.
+- Fixed network races, missing fast-forward events, load hangs and the audio clock.
+- CSS events leaked real time during slow page loads.
+- Idle-task starvation during page load caused `toBlob` stalls of 1 to 6.7 s.
+- Virtual-time fast-forward lost drawings on a canvas's first frame.
+- A warning is printed when a virtual-time page uses IntersectionObserver or ResizeObserver with more than one worker.
+- A page's compositor could stop producing frames during a segment reset, so the render failed after 30 s with "segment reset stalled". This happened about 1 in 30 renders of a `<video>` page with 2 workers on a busy machine. A reset that waits for frames for 2 s now resizes the offscreen window by 1 px and back, which brings frames back within ~150 ms, and the output stays byte-identical.
+
+### Other
+
+- The motion-reel example draws the reel on canvas through `window.seek`, and the video-only reel page was removed.
+- `scripts/colab-bench.py` benchmarks a Colab runtime.
+- `scripts/release-check.mjs` runs the release checks, and GitHub Actions runs the tests and publishes releases.
+
+## 0.1.3 - 2026-12-15
+
+Windows only: Electron offscreen GPU capture, native D3D11 motion blur and direct NVENC encoding.

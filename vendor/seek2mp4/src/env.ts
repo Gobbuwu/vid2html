@@ -1,0 +1,395 @@
+// Modified for vid2html: see VID2HTML-CHANGES.md in the package root.
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const DITHER_SEED = 1701;
+
+export const CPU_RASTER_ARGS = ['--force-color-profile=srgb', '--disable-lcd-text'];
+
+export const GPU_RASTER_ARGS = [
+  ...CPU_RASTER_ARGS,
+  '--use-angle=d3d11',
+  '--enable-gpu',
+  '--ignore-gpu-blocklist',
+  '--enable-gpu-rasterization',
+  '--enable-accelerated-2d-canvas',
+  '--disable-features=StatefulMemoryPressure'
+];
+
+/**
+ * Chromium switches for the portable CPU backend: software compositing (Chromium's fastest
+ * no-GPU path; SwiftShader GPU compositing measured ~10x slower at 1080x1920), with WebGL kept
+ * alive through SwiftShader so three.js / PixiJS pages still render.
+ */
+export const CPU_BACKEND_ARGS = [
+  ...CPU_RASTER_ARGS,
+  '--use-gl=angle',
+  '--use-angle=swiftshader-webgl',
+  '--enable-unsafe-swiftshader',
+  '--disable-features=StatefulMemoryPressure'
+];
+
+/**
+ * CPU backend with an NVIDIA GPU on Linux (Colab T4/L4, cloud VMs): WebGL runs on the GPU through
+ * ANGLE's EGL/OpenGL backend while Chromium still composites in software. Measured on a Colab T4,
+ * 4 s of 1080x1920@60: a WebGL page 298 s -> ~9 s, three.js 63 s -> 18 s. GPU compositing would be
+ * faster still but is not deterministic in offscreen mode there: a WebGL canvas was missing from
+ * ~4% of frames; with software compositing every run gave the same bytes.
+ */
+export const CPU_BACKEND_NVIDIA_WEBGL_ARGS = [
+  ...CPU_RASTER_ARGS,
+  '--use-gl=angle',
+  '--use-angle=gl-egl',
+  '--enable-gpu',
+  '--ignore-gpu-blocklist',
+  '--disable-gpu-compositing',
+  '--disable-features=StatefulMemoryPressure'
+];
+
+/**
+ * CPU backend on macOS: SwiftShader cannot start there (ANGLE's Vulkan loader fails, "Internal
+ * Vulkan error", and the GPU process exits, so WebGL pages render blank), while every Mac has Metal.
+ * WebGL runs on Metal through ANGLE and Chromium still composites in software, as with NVIDIA on
+ * Linux. Checked on GitHub's macOS arm64 runners (Apple paravirtual GPU).
+ */
+export const CPU_BACKEND_METAL_WEBGL_ARGS = [
+  ...CPU_RASTER_ARGS,
+  '--use-gl=angle',
+  '--use-angle=metal',
+  '--enable-gpu',
+  '--ignore-gpu-blocklist',
+  '--disable-gpu-compositing',
+  '--disable-features=StatefulMemoryPressure'
+];
+
+/**
+ * Chromium switches of the CPU backend when WebGL is not moved to an NVIDIA GPU: Metal WebGL on
+ * macOS (SEEK2MP4_CPU_WEBGL=swiftshader forces SwiftShader), SwiftShader everywhere else.
+ */
+export function cpuBackendArgs(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string[] {
+  return platform === 'darwin' && env.SEEK2MP4_CPU_WEBGL !== 'swiftshader' ? CPU_BACKEND_METAL_WEBGL_ARGS : CPU_BACKEND_ARGS;
+}
+
+const NVIDIA_EGL = 'libEGL_nvidia.so.0';
+// Where NVIDIA's user-space driver lives: Colab mounts it in /usr/lib64-nvidia, the NVIDIA container
+// runtime in /usr/local/nvidia/lib64, distribution packages in the multiarch directory.
+const NVIDIA_LIB_DIRS = [
+  '/usr/lib64-nvidia', '/usr/local/nvidia/lib64', '/usr/lib/x86_64-linux-gnu', '/usr/lib/aarch64-linux-gnu',
+  '/usr/lib64', '/usr/lib'
+];
+const GLVND_VENDOR_DIRS = ['/etc/glvnd/egl_vendor.d', '/usr/share/glvnd/egl_vendor.d'];
+
+export interface NvidiaWebglPlan {
+  /** Directory holding libEGL_nvidia.so.0. */
+  libDir: string;
+  /** Identifies the driver build, so setup's verification is redone after a driver change. */
+  key: string;
+  /** Environment for the Electron processes (library path and glvnd vendor file when missing). */
+  env: Record<string, string>;
+}
+
+/**
+ * Finds NVIDIA's EGL driver for the CPU backend on Linux, or null (no NVIDIA device, no driver
+ * library, or SEEK2MP4_CPU_WEBGL=swiftshader). Many images ship the driver without registering it
+ * with glvnd (Colab lists only Mesa), so a vendor file is written to the temp folder when needed.
+ */
+export function findNvidiaWebgl(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): NvidiaWebglPlan | null {
+  if (platform !== 'linux' || env.SEEK2MP4_CPU_WEBGL === 'swiftshader') return null;
+  if (!fs.existsSync('/dev/nvidiactl')) return null;
+  const dirs = [...String(env.LD_LIBRARY_PATH || '').split(':').filter(Boolean), ...NVIDIA_LIB_DIRS];
+  const libDir = dirs.find((d) => fs.existsSync(path.join(d, NVIDIA_EGL)));
+  if (!libDir) return null;
+  let key: string;
+  try {
+    const real = fs.realpathSync(path.join(libDir, NVIDIA_EGL));
+    const st = fs.statSync(real);
+    key = JSON.stringify([real, st.size, Math.floor(st.mtimeMs)]);
+  } catch {
+    return null;
+  }
+  const out: Record<string, string> = {};
+  const ld = String(env.LD_LIBRARY_PATH || '');
+  if (!ld.split(':').includes(libDir)) out.LD_LIBRARY_PATH = ld ? `${libDir}:${ld}` : libDir;
+  const registered = GLVND_VENDOR_DIRS.some((d) => {
+    try {
+      return fs.readdirSync(d).some((f) => /nvidia/i.test(fs.readFileSync(path.join(d, f), 'utf8')));
+    } catch {
+      return false;
+    }
+  });
+  if (!registered && !env.__EGL_VENDOR_LIBRARY_FILENAMES) {
+    try {
+      const dir = path.join(os.tmpdir(), 'seek2mp4-egl');
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, '10_nvidia.json');
+      fs.writeFileSync(file, JSON.stringify({ file_format_version: '1.0.0', ICD: { library_path: NVIDIA_EGL } }));
+      out.__EGL_VENDOR_LIBRARY_FILENAMES = file;
+    } catch {
+      return null;
+    }
+  }
+  return { libDir, key, env: out };
+}
+
+/**
+ * Which capture backend renders a job:
+ * - 'gpu': Windows, Direct3D 11 shared textures (+ NVENC / NVOF when present). The fast path.
+ * - 'cpu': everything else (Linux, macOS, cloud VMs, Colab, containers without a GPU), or
+ *   SEEK2MP4_BACKEND=cpu anywhere. Electron paints offscreen into a CPU bitmap, JS accumulates
+ *   subframes and packs YUV, ffmpeg encodes (h264_nvenc when ffmpeg has it, else libx264).
+ */
+export type Backend = 'gpu' | 'cpu';
+
+export function resolveBackend(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Backend {
+  const v = String(env.SEEK2MP4_BACKEND || '').trim().toLowerCase();
+  if (v === 'cpu') return 'cpu';
+  if (platform !== 'win32') return 'cpu';
+  return 'gpu';
+}
+
+/**
+ * Switches that must be on Electron's real command line (before the app script): they are read
+ * before worker.cjs runs, so app.commandLine.appendSwitch() would be too late for them.
+ */
+export function electronLaunchArgs(backend: Backend, platform: NodeJS.Platform = process.platform): string[] {
+  if (backend === 'gpu' && platform === 'win32') return pinnedAdapterArgs();
+  if (backend !== 'cpu' || platform !== 'linux') return [];
+  // No display server on cloud VMs / Colab / containers: Ozone's headless platform needs none.
+  // Chromium refuses to run as root with its sandbox (Colab and most containers run as root), and
+  // the SUID helper is rarely configured on pip/npm installs. Pages are the user's own content.
+  return ['--no-sandbox', '--ozone-platform=headless'];
+}
+
+/**
+ * vid2html addition: puts Chromium's GPU process on the adapter the native addon is pinned to
+ * (native/adapter_luid.h). Shared textures can only be opened on the adapter they were made on, so
+ * both sides must agree; Windows alone would choose per .exe.
+ */
+function pinnedAdapterArgs(): string[] {
+  const addon = createRequire(import.meta.url)(path.join(packageRoot(), 'native', 'seek2mp4_gpu.node')) as {
+    getPinnedAdapter(): { ok: boolean; luid?: string; error?: string };
+  };
+  const pinned = addon.getPinnedAdapter();
+  if (!pinned.ok) throw new Error(`No usable hardware GPU: ${pinned.error}`);
+  return [`--use-adapter-luid=${pinned.luid}`];
+}
+
+export function shutterTimes(
+  duration: number,
+  fromT: number,
+  frame: number,
+  fps: number,
+  sub: number,
+  shutter: number
+): number[] {
+  return Array.from({ length: sub }, (_, k) =>
+    Math.min(duration - 1e-4, fromT + frame / fps + (k / sub) * shutter / fps)
+  );
+}
+
+export function electronDir(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  return path.resolve(here, '..', 'electron');
+}
+
+// Mirrors electron/install.js isInstalled(): electron 45 ships without a postinstall script,
+// so `npm install` leaves no binary and the first require('electron') downloads it.
+function electronRuntimeInstalled(pkgDir: string, version: string): boolean {
+  try {
+    const distVersion = fs.readFileSync(path.join(pkgDir, 'dist', 'version'), 'utf8').trim().replace(/^v/, '');
+    const exe = fs.readFileSync(path.join(pkgDir, 'path.txt'), 'utf8').trim();
+    return distVersion === version && !!exe && fs.existsSync(path.join(pkgDir, 'dist', exe));
+  } catch {
+    return false;
+  }
+}
+
+// Picks the error summary out of install.js stderr (e.g. "TypeError: fetch failed"),
+// skipping stack frames; falls back to the last non-empty line.
+function installErrorCause(stderr: string): string {
+  const lines = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const errLine = lines.find((l) => !l.startsWith('at ') && /\b\w*Error\b/.test(l));
+  return (errLine || lines[lines.length - 1] || '').slice(0, 300);
+}
+
+/** Pinned Electron version and whether its runtime binary is already downloaded (no network, no spawn). */
+export function electronRuntimeStatus(): { version: string; installed: boolean } {
+  if (process.env.ELECTRON_OVERRIDE_DIST_PATH) return { version: 'override', installed: true };
+  const require = createRequire(import.meta.url);
+  const pkgJsonPath = require.resolve('electron/package.json');
+  const { version } = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { version: string };
+  return { version, installed: electronRuntimeInstalled(path.dirname(pkgJsonPath), version) };
+}
+
+/** Root folder of this seek2mp4 install (the folder holding package.json, dist/ and electron/). */
+export function packageRoot(): string {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+}
+
+/**
+ * Downloads the pinned Electron runtime into node_modules/electron/dist if it is missing
+ * (about 160 MB, once). Resolves true when a download happened.
+ */
+export async function ensureElectronRuntime(
+  log: (line: string) => void = (l) => process.stderr.write(l + '\n')
+): Promise<boolean> {
+  if (process.env.ELECTRON_OVERRIDE_DIST_PATH) return false;
+  const require = createRequire(import.meta.url);
+  const pkgJsonPath = require.resolve('electron/package.json');
+  const pkgDir = path.dirname(pkgJsonPath);
+  const { version } = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { version: string };
+  if (electronRuntimeInstalled(pkgDir, version)) return false;
+
+  log(`seek2mp4: downloading the Electron ${version} runtime (about 160 MB, first run only)...`);
+  // stderr is captured so a failed download ends in one readable error instead of install.js's
+  // stack trace. That also hides @electron/get's TTY progress bar, so print a heartbeat instead.
+  const started = Date.now();
+  const res = await new Promise<{ code: number | null; stderr: string; error?: Error }>((resolve) => {
+    const child = spawn(process.execPath, [path.join(pkgDir, 'install.js')], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true
+    });
+    let stderr = '';
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+      if (stderr.length > 16384) stderr = stderr.slice(-16384);
+    });
+    const heartbeat = setInterval(() => {
+      log(`seek2mp4: still downloading Electron (${Math.round((Date.now() - started) / 1000)}s)...`);
+    }, 20000);
+    child.on('error', (error) => { clearInterval(heartbeat); resolve({ code: null, stderr, error }); });
+    child.on('close', (code) => { clearInterval(heartbeat); resolve({ code, stderr }); });
+  });
+  if (res.code !== 0 || !electronRuntimeInstalled(pkgDir, version)) {
+    const cause = res.error ? res.error.message : installErrorCause(res.stderr);
+    throw new Error(
+      [
+        `Could not download the Electron ${version} runtime that seek2mp4 needs (one-time, about 160 MB).`,
+        '  Check the internet connection. Behind a proxy, set HTTPS_PROXY and ELECTRON_GET_USE_PROXY=1.',
+        '  If github.com downloads are blocked, set ELECTRON_MIRROR to a reachable Electron mirror.',
+        '  Then retry, or run the seek2mp4 "setup" command to download it ahead of time.',
+        ...(cause ? [`  Cause: ${cause}`] : [])
+      ].join('\n')
+    );
+  }
+  log('seek2mp4: Electron runtime ready.');
+  return true;
+}
+
+// Call ensureElectronRuntime() first: if the runtime is missing, require('electron') downloads
+// it synchronously with raw output.
+export function resolveElectronBinary(): string {
+  const require = createRequire(import.meta.url);
+  const bin = require('electron') as unknown;
+  if (typeof bin !== 'string' || !bin || !fs.existsSync(bin)) {
+    throw new Error('Could not locate Electron binary from installed electron package.');
+  }
+  return bin;
+}
+
+function findInPath(cmd: string): string | null {
+  const envPath = process.env.PATH || '';
+  const dirs = envPath.split(path.delimiter).filter(Boolean);
+  const exts = process.platform === 'win32'
+    ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';').filter(Boolean)
+    : [''];
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, cmd.endsWith(ext) ? cmd : cmd + ext);
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          return candidate;
+        }
+      } catch {}
+    }
+  }
+  return null;
+}
+
+export function resolveFfmpeg(explicitPath?: string): string {
+  const chosen = explicitPath || process.env.SEEK2MP4_FFMPEG;
+  if (chosen) {
+    if (!fs.existsSync(chosen)) {
+      throw new Error(
+        `ffmpeg binary not found at "${chosen}". Pass a valid path via ffmpegPath / --ffmpeg or set SEEK2MP4_FFMPEG.`
+      );
+    }
+    return chosen;
+  }
+  const fromPath = findInPath('ffmpeg');
+  if (fromPath) return fromPath;
+  throw new Error(
+    [
+      'ffmpeg not found on PATH.',
+      '  Install it:   winget install --id Gyan.FFmpeg -e',
+      '                then open a new terminal so PATH picks it up.',
+      '  No winget?    download ffmpeg-release-essentials.zip from https://www.gyan.dev/ffmpeg/builds/,',
+      '                extract it, and pass --ffmpeg <folder>\\bin\\ffmpeg.exe.',
+      '  You can also set the SEEK2MP4_FFMPEG environment variable (ffmpegPath in the API).'
+    ].join('\n')
+  );
+}
+
+/**
+ * Kept for API compatibility. Every platform is supported now: Windows with a hardware GPU takes the
+ * Direct3D 11 path and everything else the portable CPU backend (see resolveBackend()).
+ */
+export function assertSupportedPlatform(): void {}
+
+export function killProcessTree(pid: number): void {
+  if (!pid || pid <= 0) return;
+  try {
+    if (process.platform === 'win32') {
+      execFileSync('taskkill', ['/T', '/F', '/PID', String(pid)], {
+        stdio: 'ignore',
+        windowsHide: true
+      });
+      return;
+    }
+  } catch {
+    return;
+  }
+  // POSIX: Electron is spawned as a process-group leader (spawnGroupOptions), and its zygote,
+  // renderer, GPU and network-service children stay in that group, so kill the whole group.
+  try { process.kill(-pid, 'SIGKILL'); } catch {}
+  try { process.kill(pid, 'SIGKILL'); } catch {}
+}
+
+/**
+ * spawn() options that make a child the leader of its own process group on POSIX, so the whole
+ * Electron tree can be signalled and awaited as one (Windows uses taskkill /T instead).
+ */
+export function spawnGroupOptions(): { detached?: boolean } {
+  return process.platform === 'win32' ? {} : { detached: true };
+}
+
+function processGroupAlive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * POSIX: waits until every process of the given groups has exited, SIGKILLing what is left after
+ * `graceMs`. Chromium's network service outlives the Electron main process by a few ms and writes
+ * its cache index on the way out; deleting the profile before that left a stray temp folder behind.
+ */
+export async function waitProcessGroupsExit(pgids: number[], graceMs = 1000): Promise<void> {
+  if (process.platform === 'win32') return;
+  const groups = pgids.filter((p) => Number.isInteger(p) && p > 0);
+  const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let deadline = Date.now() + graceMs;
+  while (groups.some(processGroupAlive) && Date.now() < deadline) await sleepMs(20);
+  for (const g of groups) {
+    if (processGroupAlive(g)) { try { process.kill(-g, 'SIGKILL'); } catch {} }
+  }
+  deadline = Date.now() + 1000;
+  while (groups.some(processGroupAlive) && Date.now() < deadline) await sleepMs(10);
+}

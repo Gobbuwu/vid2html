@@ -1,0 +1,69 @@
+{
+  "name": "seek2mp4",
+  "version": "0.2.9",
+  "description": "HTML animation to MP4, faster than a screenshot loop, with real motion blur: zero-copy GPU capture, subframe and optical-flow blur and direct NVENC encoding on Windows with NVIDIA, a portable CPU backend for Linux, macOS and Colab.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "keywords": [
+    "html-to-video",
+    "mp4",
+    "electron",
+    "ffmpeg",
+    "motion-blur",
+    "deterministic",
+    "renderer",
+    "cli",
+    "linux",
+    "colab"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TongDucThanhNam/seek2mp4.git"
+  },
+  "homepage": "https://github.com/TongDucThanhNam/seek2mp4#readme",
+  "bugs": {
+    "url": "https://github.com/TongDucThanhNam/seek2mp4/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "seek2mp4": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "electron",
+    "native",
+    "examples",
+    "scripts/bench.mjs",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "tsc",
+    "prepare": "npm run build",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "bench": "npm run build && node scripts/bench.mjs",
+    "prepublishOnly": "npm run clean && npm run build",
+    "build:native": "node scripts/build-native.mjs",
+    "build:cpu-wasm": "node scripts/build-cpu-wasm.mjs"
+  },
+  "dependencies": {
+    "electron": "45.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}
