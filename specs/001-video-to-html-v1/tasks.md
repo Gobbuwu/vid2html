@@ -22,7 +22,7 @@
 - [ ] **T3.2** Build prompt templates for `2d_structured` (semantic DOM + verbatim OCR) and `live_action` (compact semantic `<section>` + `.webp` refs).
 - [ ] **T3.3** Wire the HTML security validator and bundle writer (`index.html`, `seek-runtime.js`, `assets/*.webp`, `scene-ir.json`).
 
-## Phase 4: Stage 4 GPU Verification Oracle & Repair Loop
+## Phase 4: Stage 4 GPU Verification Oracle & Benchmark
 - [ ] **T4.1** Author `csVerifyFrameDiff.hlsl` (CS 5.0) to compute in-VRAM PSNR, 8x8 SSIM, PiP mask exclusion, and top-3 worst-tile error crops between Stage 1 NV12 and Electron BGRA8 shared textures.
 - [ ] **T4.2** Connect warm Electron 45 daemon (`#__mk` marker sync) to `csVerifyFrameDiff` and wire the capped 2-loop surgical repair cycle back to Stage 3.
 - [ ] **T4.3** Run the 10-video acceptance benchmark (checking <= 8,000 tokens/min, >= 95% OCR F1, >= 0.88 SSIM, < 5 s/loop, and 0 OOMs).

@@ -22,8 +22,8 @@
 ## 3. Repository Structure
 ```text
 vid2html/
-├── AGENTS.md
-├── .agents/rules/native-gpu.md
+├── CLAUDE.md
+├── .claude/rules/native-gpu.md
 ├── .specify/memory/constitution.md
 ├── specs/001-video-to-html-v1/
 │   ├── spec.md
