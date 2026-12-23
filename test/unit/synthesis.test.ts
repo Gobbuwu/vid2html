@@ -4,10 +4,10 @@ import { parseSceneIR, type SceneIR } from '../../src/ir/schema.js';
 import { fillTemplate } from '../../src/synthesis/fragment.js';
 import { projectScenes } from '../../src/synthesis/project.js';
 import { buildPrompt } from '../../src/synthesis/prompts.js';
-import { synthesize } from '../../src/synthesis/synthesize.js';
+import { shotsForModel, synthesize } from '../../src/synthesis/synthesize.js';
 import { estimateTokens, MAX_TOKENS_PER_MINUTE } from '../../src/synthesis/tokens.js';
 import { validateHtml } from '../../src/synthesis/validator.js';
-import type { ChatMessage, Vlm } from '../../src/synthesis/vlm.js';
+import { VlmError, type ChatMessage, type Vlm } from '../../src/synthesis/vlm.js';
 import { sampleIR } from './scene-sample.js';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -226,6 +226,66 @@ describe('synthesize', () => {
     expect(at(25)).toBe('function can(user) { return user.role === "admin" }');
     expect(at(35)).toBe('Role Rights');
     expect(at(60)).toBe('File Edit Viewfunction can(user) { return user.role === "admin" } export default can'); // the editor again, and a new line
+  });
+});
+
+describe('ticked boxes and selected items', () => {
+  type State = SceneIR['states'][number];
+  const box: State['box'] = [0, 0, 20, 20];
+  const cell = (state: State['state'], label: string, column: string, x: number, keyframes = [2, 3, 4]): State => ({ state, label, column, box: [x, 0, 20, 20], keyframes });
+  const statesIn = async (states: State[], vlm?: Vlm): Promise<string[]> => {
+    const { html } = await synthesize({ ...sampleIR(), states }, vlm ? { vlm } : {});
+    expect(validateHtml(html, { allowCompilerScripts: true }).violations).toEqual([]);
+    return [...new JSDOM(html).window.document.querySelectorAll('.state')].map((e) => e.outerHTML);
+  };
+
+  it('are a table with a mark in each cell, and ? where none was recognized', async () => {
+    const got = await statesIn([cell('mixed', 'Edit', 'Admin', 300), cell('checked', 'Edit', 'Viewer <b>', 100), cell('unchecked', 'Delete', 'Viewer <b>', 100)]);
+    expect(got).toHaveLength(1);
+    const { document } = new JSDOM(got[0]).window;
+    expect([...document.querySelectorAll('tr')].map((r) => [...r.children].map((c) => c.textContent!.trim()))).toEqual([['', 'Viewer <b>', 'Admin'], ['Edit', '☑', '⊟'], ['Delete', '☐', '?']]);
+    expect(document.querySelector('table')!.attributes).toHaveLength(1); // for the whole shot, so without times
+  });
+
+  it('have the times at which they were seen', async () => {
+    const got = await statesIn([
+      { state: 'selected', label: 'ABAC', box, keyframes: [2, 4] }, { state: 'selected', label: '<script>x</script>', box, keyframes: [3] }, { state: 'highlighted', label: 'Boards', box, keyframes: [2, 3, 4, 5] },
+      { state: 'checked', label: 'Tests', box, keyframes: [2, 4] }, { state: 'unchecked', label: 'Deploy', box, keyframes: [2] }, { state: 'checked', label: 'Deploy', box, keyframes: [4] }
+    ]);
+    expect(got).toEqual([
+      '<p class="state">☑ Tests</p>', // not recognized once in between
+      '<p class="state" data-t-end="20">☐ Deploy</p>', // it changed somewhere in between
+      '<p class="state" data-t-start="30">☑ Deploy</p>',
+      '<p class="state" data-t-end="20">Selected: ABAC</p>', '<p class="state" data-t-start="20" data-t-end="30">Selected: &lt;script&gt;x&lt;/script&gt;</p>', '<p class="state" data-t-start="30">Selected: ABAC</p>',
+      '<p class="state">Highlighted: Boards</p>', '<p class="state">Highlighted: Boards</p>'
+    ]);
+  });
+
+  it('do not depend on the model, and cost nothing where there are none', async () => {
+    const states: State[] = [{ state: 'selected', label: 'ABAC', box, keyframes: [2] }];
+    expect(await statesIn(states, mockVlm(GOOD_LIVE, GOOD_SCREEN))).toEqual(await statesIn(states));
+    const { html } = await synthesize(sampleIR());
+    expect(html).not.toMatch(/class="state"|☑/);
+  });
+});
+
+describe('the shots for the model', () => {
+  it('are live action and diagrams that have something to arrange', () => {
+    const ir = sampleIR();
+    expect([...shotsForModel(ir)]).toEqual([0]);
+    ir.shots[1]!.diagram = ir.shots[2]!.diagram = true;
+    expect([...shotsForModel(ir)]).toEqual([0, 1]); // one text alone in the third
+  });
+
+  it('get the template once the server is lost, unless it wants another key', async () => {
+    const failing = (error: VlmError): Vlm & { count: number } => ({ count: 0, async chat() { this.count++; throw error; } });
+    const lost: string[] = [];
+    const vlm = failing(new VlmError('off'));
+    const { html, shots } = await synthesize(sampleIR(), { vlm, onLost: (e) => lost.push(e.message) });
+    expect([lost, vlm.count, shots.map((s) => s.by)]).toEqual([['off'], 1, ['template', 'template', 'template']]);
+    expect(html).toBe((await synthesize(sampleIR())).html);
+    await expect(synthesize(sampleIR(), { vlm: failing(new VlmError('off')) })).rejects.toThrow('off');
+    await expect(synthesize(sampleIR(), { vlm: failing(new VlmError('key', 401)), onLost: () => {} })).rejects.toThrow('key');
   });
 });
 

@@ -98,7 +98,7 @@ describe('compile', () => {
       onAnswer!(1, 1, '0 {color:#123456}');
       return { parts: parts.map((p, i) => (i === 1 ? { ...p, style: 'color:#123456' } : p)), report: { shots: [] } as unknown as Stage4Report };
     };
-    const { shots, html: repaired, report } = await compile(input, { outDir: out, maxRepairLoops: 1, verify, vlm: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }, log: (m) => log.push(m) });
+    const { shots, html: repaired, report } = await compile(input, { outDir: out, maxRepairLoops: 1, verify, vlmMode: 'all', vlm: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }, log: (m) => log.push(m) });
     expect(shots.map((s) => [s.by, s.refused.length])).toEqual([['model', 0], ['model', 1], ['template', 0]]);
     expect(log.join('\n')).toMatch(/done in an earlier run[\s\S]*model mock[\s\S]*answer refused: HTML rejected: <script> element/);
     expect(bodies[0].messages[1].content[0].image_url.url).toMatch(/^data:image\/png;base64,/);
@@ -117,7 +117,7 @@ describe('compile', () => {
     fs.writeFileSync(input, 'video');
     const out = path.join(dir, 'out');
     await finishedStages(input, out);
-    await expect(compile(input, { outDir: out, vlm: { url: 'http://127.0.0.1:9/v1' } })).rejects.toThrow(/run the same command again/);
+    await expect(compile(input, { outDir: out, vlmMode: 'all', vlm: { url: 'http://127.0.0.1:9/v1' } })).rejects.toThrow(/run the same command again/);
     expect(fs.existsSync(out)).toBe(false);
     // Without Stage 4 the page is still there, and the report says that it was not checked.
     const { shots, report } = await compile(input, { outDir: out, vlm: null, verify: noGpu });
@@ -125,6 +125,80 @@ describe('compile', () => {
     expect(report.stage4).toEqual({ error: 'no graphics card' });
     expect(JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8'))).toEqual(report);
     expect(list(out)).toEqual(COMPILED);
+  });
+
+  describe('with --vlm-mode auto', () => {
+    /** A model server that counts the questions, and answers the ones after `works` with an error. */
+    async function serve({ works = Infinity, status = 500 } = {}): Promise<{ url: string; requests: string[] }> {
+      const requests: string[] = [];
+      server = http.createServer((req, res) => {
+        let text = '';
+        req.on('data', (c) => { text += c; }).on('end', () => {
+          requests.push(req.url!);
+          if (req.url === '/v1/models') return void res.end('{"data":[{"id":"mock"}]}');
+          if (requests.filter((r) => r.endsWith('completions')).length > works) return void res.writeHead(status).end('{}');
+          res.end(JSON.stringify({ choices: [{ message: { content: text.includes('filmed with a camera') ? '<p>By the model.</p>' : '<main data-lines="1"></main>' }, finish_reason: 'stop' }] }));
+        });
+      });
+      await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+      return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, requests };
+    }
+    /** Runs Stage 3 with these diagrams, and tells what Stage 4 got. */
+    async function run(url: string, change: (ir: ReturnType<typeof sampleIR>) => void = () => {}): Promise<{ by: string[]; log: string; vlm: boolean; only: number[] }> {
+      const [input, out] = [path.join(dir, 'talk.mp4'), path.join(dir, 'out')];
+      fs.writeFileSync(input, 'video');
+      await finishedStages(input, out);
+      const ir = sampleIR();
+      change(ir);
+      fs.writeFileSync(path.join(`${out}.work`, 'scene-ir.json'), JSON.stringify(ir));
+      const log: string[] = [];
+      let got = { vlm: false, only: [] as number[] };
+      const verify: typeof runStage4 = async ({ parts, vlm, only }) => {
+        got = { vlm: vlm !== null, only: [...only ?? []] };
+        return { parts, report: { shots: [] } as unknown as Stage4Report };
+      };
+      const { shots } = await compile(input, { outDir: out, vlm: { url }, verify, log: (m) => log.push(m) });
+      return { by: shots.map((s) => s.by), log: log.join('\n'), ...got };
+    }
+    const chats = (requests: string[]): number => requests.filter((r) => r.endsWith('completions')).length;
+
+    it('asks only about live action', async () => {
+      const { url, requests } = await serve();
+      expect(await run(url)).toMatchObject({ by: ['model', 'template', 'template'], vlm: true, only: [0], log: expect.stringContaining('model mock for 1 of 3 shots') });
+      expect(chats(requests)).toBe(1);
+    });
+
+    it('asks about diagrams too', async () => {
+      const { url } = await serve();
+      expect(await run(url, (ir) => { ir.shots[1]!.diagram = true; })).toMatchObject({ by: ['model', 'model', 'template'], only: [0, 1] });
+    });
+
+    it('does not contact the server if no shot needs it', async () => {
+      const { url, requests } = await serve();
+      const got = await run(url, (ir) => { ir.shots[0]!.class = '2d_structured'; });
+      expect(got).toMatchObject({ by: ['template', 'template', 'template'], vlm: false, log: expect.stringContaining('no shot needs the model') });
+      expect(requests).toEqual([]);
+    });
+
+    it('goes on with the template and a warning if the server is off, or its name is unknown', async () => {
+      const got = await run('http://127.0.0.1:9/v1');
+      expect(got).toMatchObject({ by: ['template', 'template', 'template'], vlm: false });
+      expect(got.log).toMatch(/Warning: No connection[\s\S]*start the model server and run the same command again/);
+      fs.rmSync(path.join(dir, 'out.work'), { recursive: true });
+      expect((await run('http://no-such-host.invalid/v1')).log).toMatch(/Warning: Cannot find the host/);
+    });
+
+    it('goes on with the template if the server fails later', async () => {
+      const { url } = await serve({ works: 1 });
+      expect(await run(url, (ir) => { ir.shots[1]!.diagram = true; })).toMatchObject({ by: ['model', 'template', 'template'], vlm: false, log: expect.stringContaining('Warning: The model server answered 500') });
+    });
+
+    it('still stops for a wrong key, and for an address on the internet', async () => {
+      const { url } = await serve({ works: 0, status: 401 });
+      await expect(run(url)).rejects.toThrow(/API key/);
+      fs.rmSync(path.join(dir, 'out.work'), { recursive: true });
+      await expect(run('http://8.8.8.8/v1')).rejects.toThrow(/not in the local network/);
+    });
   });
 
   it('does not use the results of another video, or start while a local model fills the graphics memory', async () => {
@@ -140,10 +214,11 @@ describe('compile', () => {
 
 describe('the command line', () => {
   it('reads the options', () => {
-    expect(parseCommand(['compile', 'a.mp4', '--out', 'x'])).toEqual({ input: 'a.mp4', outDir: 'x', maxRepairLoops: 2, vlm: { url: 'http://127.0.0.1:8080/v1' } });
+    expect(parseCommand(['compile', 'a.mp4', '--out', 'x'])).toEqual({ input: 'a.mp4', outDir: 'x', vlmMode: 'auto', maxRepairLoops: 2, vlm: { url: 'http://127.0.0.1:8080/v1' } });
     expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--max-repair-loops', '0'])?.maxRepairLoops).toBe(0);
     expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--vlm-url', 'http://192.168.1.5:8080/v1', '--vlm-model', 'm'])?.vlm).toEqual({ url: 'http://192.168.1.5:8080/v1', model: 'm' });
-    expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--no-vlm'])?.vlm).toBeNull();
+    expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--vlm-mode', 'all'])).toMatchObject({ vlmMode: 'all', vlm: { url: 'http://127.0.0.1:8080/v1' } });
+    for (const none of [['--no-vlm'], ['--vlm-mode', 'none'], ['--no-vlm', '--vlm-mode', 'none']]) expect(parseCommand(['compile', 'a.mp4', '--out', 'x', ...none])).toMatchObject({ vlmMode: 'none', vlm: null });
     expect(parseCommand(['--help'])).toBeNull();
   });
 
@@ -154,7 +229,7 @@ describe('the command line', () => {
     expect(parseCommand([...args, '--no-vlm'], { VLM_API_KEY: 'env' })?.vlm).toBeNull();
   });
 
-  it.each([[[]], [['compile', '--out', 'x']], [['compile', 'a.mp4']], [['render', 'a.mp4', '--out', 'x']], [['compile', 'a.mp4', 'b.mp4', '--out', 'x']], [['compile', 'a.mp4', '--out', 'x', '--fast']], [['compile', 'a.mp4', '--out', 'x', '--no-vlm', '--vlm-model', 'm']], ...['-1', '6', 'two', '1.5'].map((n) => [['compile', 'a.mp4', '--out', 'x', `--max-repair-loops=${n}`]])])('refuses %j', (args) => {
+  it.each([[[]], [['compile', '--out', 'x']], [['compile', 'a.mp4']], [['render', 'a.mp4', '--out', 'x']], [['compile', 'a.mp4', 'b.mp4', '--out', 'x']], [['compile', 'a.mp4', '--out', 'x', '--fast']], [['compile', 'a.mp4', '--out', 'x', '--no-vlm', '--vlm-model', 'm']], ...[['--vlm-mode', 'some'], ['--vlm-mode', 'none', '--vlm-url', 'http://127.0.0.1/v1'], ['--no-vlm', '--vlm-mode', 'auto']].map((more) => [['compile', 'a.mp4', '--out', 'x', ...more]]), ...['-1', '6', 'two', '1.5'].map((n) => [['compile', 'a.mp4', '--out', 'x', `--max-repair-loops=${n}`]])])('refuses %j', (args) => {
     expect(() => parseCommand(args)).toThrow();
   });
 });

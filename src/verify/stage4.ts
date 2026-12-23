@@ -29,8 +29,8 @@ const MIN_GAIN = 0.002;
 /** After this many seconds of a loop, no further lines of answers are tried. The specification allows 5 s. */
 const TRY_SECONDS = 3.5;
 
-/** Parts of the page that are not on the screen of the video: speech, descriptions, the masked camera picture, and a scroll bar. */
-const HIDE = '.speech,figcaption,img[src^="assets/inset-"]{display:none!important}::-webkit-scrollbar{display:none}';
+/** Parts of the page that are not on the screen of the video: speech, states, descriptions, the masked camera picture, and a scroll bar. */
+const HIDE = '.speech,.state,figcaption,img[src^="assets/inset-"]{display:none!important}::-webkit-scrollbar{display:none}';
 
 export interface RepairReport {
   loop: number;
@@ -93,6 +93,8 @@ export interface Stage4Options {
   parts: PagePart[];
   /** Null to check only. */
   vlm: Vlm | null;
+  /** The model repairs these shots only. */
+  only?: ReadonlySet<number>;
   maxLoops?: number;
   /** For a model on this computer: resolves when its graphics memory is free. Electron then ends before each question. */
   untilGpuIsFree?: () => Promise<void>;
@@ -117,7 +119,7 @@ export const masksAt = (ir: SceneIR, shot: number, t: number): Region[] =>
 
 interface Measured { text: ReturnType<typeof compareText>; sums: DiffSums; moments: { t: number; sums: DiffSums }[]; places: RepairPlace[]; elements: ElementPlace[] }
 
-export async function runStage4({ video, outDir, ir, parts, vlm, maxLoops = DEFAULT_REPAIR_LOOPS, untilGpuIsFree, signal, log = () => {}, onAnswer }: Stage4Options): Promise<{ report: Stage4Report; parts: PagePart[] }> {
+export async function runStage4({ video, outDir, ir, parts, vlm, only, maxLoops = DEFAULT_REPAIR_LOOPS, untilGpuIsFree, signal, log = () => {}, onAnswer }: Stage4Options): Promise<{ report: Stage4Report; parts: PagePart[] }> {
   const { width, height } = ir.video;
   const best = [...parts];
   const twoD = ir.shots.flatMap((s, i) => (s.class === '2d_structured' && s.keyframes.length > 0 ? [i] : []));
@@ -219,7 +221,7 @@ export async function runStage4({ video, outDir, ir, parts, vlm, maxLoops = DEFA
     const isPassed = (m: Measured): boolean => (ssimOf(m) ?? 1) >= MIN_SSIM;
 
     for (let loop = 1; vlm && loop <= maxLoops; loop++) {
-      const open = twoD.filter((s) => !isPassed(now.get(s)!));
+      const open = twoD.filter((s) => (only?.has(s) ?? true) && !isPassed(now.get(s)!));
       if (open.length === 0) break;
       const tries = new Map<number, { lines: string[]; answer: string }>();
       const began = performance.now();

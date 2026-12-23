@@ -29,6 +29,8 @@ const insetSchema = z.strictObject({
 
 const shotSchema = z.strictObject({
   class: z.enum(['2d_structured', 'live_action']),
+  /** At least half of its keyframes show three or more shapes with a text in them. Always false for live action. */
+  diagram: z.boolean(),
   ...span,
   /** Indices into `keyframes`. */
   keyframes: z.array(index),
@@ -92,6 +94,19 @@ const elementSchema = z.strictObject({
   asset: asset.nullable()
 });
 
+const stateSchema = z.strictObject({
+  /** The first three are of checkboxes. `selected` has a frame with handles around it; `highlighted` is the one item of a list on another color. */
+  state: z.enum(['checked', 'mixed', 'unchecked', 'selected', 'highlighted']),
+  /** The OCR text that names it: beside a checkbox, or inside of what is selected. */
+  label: text,
+  /** The head of the column, for a checkbox in a table. */
+  column: text.optional(),
+  /** Its place on the first of the keyframes. */
+  box,
+  /** The keyframes that show it in this state. */
+  keyframes: z.array(index).min(1)
+});
+
 const curve = z.tuple([z.number().min(0).max(1), z.number(), z.number().min(0).max(1), z.number()]);
 
 const motionSchema = z.strictObject({
@@ -125,7 +140,8 @@ const transcriptSchema = z.strictObject({
 });
 
 export const sceneIrSchema = z.strictObject({
-  version: z.literal(1),
+  /** 2 since `states` and `diagram`. A file of version 1 is made again from the keyframes. */
+  version: z.literal(2),
   source: z.strictObject({ input: z.string().min(1), title: z.string().nullable() }),
   video: z.strictObject({ width: z.int().positive(), height: z.int().positive(), fps: z.number().positive(), duration: seconds }),
   /** True if only some keyframes were read, for a test. Such a file must not become a bundle. */
@@ -134,6 +150,8 @@ export const sceneIrSchema = z.strictObject({
   keyframes: z.array(keyframeSchema),
   documents: z.array(documentSchema),
   elements: z.array(elementSchema),
+  /** What the text does not say, measured in the picture without a model. In the order of the screen. */
+  states: z.array(stateSchema),
   motions: z.array(motionSchema),
   /** Null if the video has no sound. */
   transcript: transcriptSchema.nullable()
@@ -157,6 +175,10 @@ export const sceneIrSchema = z.strictObject({
     if (d.kind !== 'code') d.lines.forEach((l, j) => { if (l.indent !== undefined) fail('only code has an indentation', 'documents', i, 'lines', j, 'indent'); });
   });
   ir.elements.forEach((e, i) => e.keyframes.forEach((k, j) => keyframe(k, 'elements', i, 'keyframes', j)));
+  ir.states.forEach((s, i) => {
+    s.keyframes.forEach((k, j) => keyframe(k, 'states', i, 'keyframes', j));
+    rising(s.keyframes, 'keyframe', 'states', i, 'keyframes');
+  });
   ir.motions.forEach((m, i) => { if (m.shot >= ir.shots.length) fail('no such shot', 'motions', i, 'shot'); });
   if (ir.transcript) rising(ir.transcript.segments.map((s) => s.start), 'segment', 'transcript', 'segments');
 });

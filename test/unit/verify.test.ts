@@ -7,7 +7,7 @@ import { scoreOf, sumTiles, worstPlaces } from '../../src/verify/frame-diff.js';
 import { placeElements } from '../../src/verify/layout.js';
 import { bundleReport, frameTokens } from '../../src/verify/report.js';
 import { masksAt, momentsOf } from '../../src/verify/stage4.js';
-import { compareText, textScore } from '../../src/verify/text.js';
+import { collectText, compareText, textScore } from '../../src/verify/text.js';
 import { sampleIR } from './scene-sample.js';
 
 const TILES_X = 24;
@@ -54,6 +54,14 @@ describe('the comparison of text', () => {
 });
 
 describe('what is compared', () => {
+  it('is the text of the screen, without speech and states', () => {
+    const { window } = new JSDOM('<section data-scene><p>Role<p class="state">Selected: ABAC</p><table class="state"><tr><td>\u2611</table><p class="speech">Hello</p></section>', { runScripts: 'outside-only' });
+    Object.assign(window, { seek: () => {} });
+    window.Range.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 9, bottom: 9, width: 9, height: 9 }) as DOMRect;
+    window.Element.prototype.checkVisibility = () => true;
+    expect(JSON.stringify(window.eval(collectText([{ section: 0, times: [1] }])))).toMatch(/^[^A-Za-z]*Role[^A-Za-z]*$/);
+  });
+
   it('is the picture just after the keyframes of the shot, without the camera picture', () => {
     const ir = sampleIR();
     expect(momentsOf(ir, 1)).toEqual([11.05, 20.05, 30.05]);

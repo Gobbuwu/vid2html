@@ -42,7 +42,7 @@ export const textOfShot = (shot: ShotContent): string => shot.lines.map((l) => l
 /**
  * Code for the page: seeks to every time and collects the text that is visible then. The result has one entry for
  * each `[section, times]`: all text of the section that was visible at one of the times, once, in the order of the
- * page. Speech and descriptions are not text of the screen; copies of earlier documents belong to their first shot.
+ * page. Speech, states and descriptions are not text of the screen; copies of earlier documents belong to their first shot.
  * Text that nobody could read does not count: otherwise a repair could hide the text to look more like the video.
  */
 export const collectText = (shots: { section: number; times: number[] }[]): string => `(() => {
@@ -50,7 +50,7 @@ export const collectText = (shots: { section: number; times: number[] }[]): stri
   return ${JSON.stringify(shots)}.map(({ section, times }) => {
     const nodes = [];
     const walker = document.createTreeWalker(sections[section], NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.data.trim() !== '' && !n.parentElement.closest('.speech,figcaption,[data-seen]')) nodes.push(n);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.data.trim() !== '' && !n.parentElement.closest('.speech,.state,figcaption,[data-seen]')) nodes.push(n);
     const seen = new Set();
     const rgba = (color) => { const v = (color.match(/[\\d.]+/g) ?? []).map(Number); return color.startsWith('rgb') ? [...v, 1].slice(0, 4) : [0, 0, 0, 0]; };
     const readable = (el) => {

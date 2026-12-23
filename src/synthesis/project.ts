@@ -41,14 +41,25 @@ export interface Screen {
   items: number[][];
 }
 
+/** A ticked box, or a selected item, for as long as the screen shows it so. */
+export interface ScreenState extends Span {
+  state: SceneIR['states'][number]['state'];
+  label: string;
+  column?: string;
+  /** Left edge on the screen, for the order of columns. */
+  x: number;
+}
+
 export interface ShotContent extends Span {
   index: number;
   class: SceneIR['shots'][number]['class'];
+  diagram: boolean;
   lines: ScreenLine[];
   blocks: ScreenBlock[];
   /** Documents from earlier shots that are on the screen again. */
   again: number[];
   images: ShotImage[];
+  states: ScreenState[];
   speech: Speech[];
   /** Indices into `keyframes`. */
   keyframes: number[];
@@ -109,10 +120,27 @@ export function splitSpeech(ir: SceneIR): Speech[][] {
   return byShot;
 }
 
+/** The states of one shot. Each keyframe without a selection ends it. */
+function statesOf(ir: SceneIR, shot: number): ScreenState[] {
+  const all = ir.shots[shot]!.keyframes;
+  return ir.states.flatMap(({ state, label, column, box, keyframes }, i) => {
+    const same = (s: SceneIR['states'][number]): boolean => s.label === label && s.column === column && s.state !== state;
+    // A checkbox that is out of sight for a moment, or not recognized once, is still as it was.
+    const isOther = (k: number): boolean => state === 'selected' || state === 'highlighted' || ir.states.some((s, j) => j !== i && same(s) && s.keyframes.includes(k));
+    const runs: number[][] = [];
+    for (const k of keyframes.filter((k) => all.includes(k))) {
+      const last = runs.at(-1);
+      if (last && !all.slice(all.indexOf(last.at(-1)!) + 1, all.indexOf(k)).some(isOther)) last.push(k);
+      else runs.push([k]);
+    }
+    return runs.map((run) => ({ state, label, ...(column === undefined ? {} : { column }), x: box[0], ...hull(ir, shot, run) }));
+  });
+}
+
 export function projectScenes(ir: SceneIR): ShotContent[] {
   const speech = splitSpeech(ir);
   const shots = ir.shots.map((s, index): ShotContent => ({
-    index, class: s.class, start: s.start, end: s.end, lines: [], blocks: [], again: [], images: [], speech: speech[index]!, keyframes: s.keyframes, screen: null
+    index, class: s.class, diagram: s.diagram, start: s.start, end: s.end, lines: [], blocks: [], again: [], images: [], states: statesOf(ir, index), speech: speech[index]!, keyframes: s.keyframes, screen: null
   }));
   /** For each shot, the numbers of its lines that each keyframe shows. */
   const visible = shots.map(() => new Map<number, Set<number>>());

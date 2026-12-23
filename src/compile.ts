@@ -6,15 +6,24 @@ import { runStage2 } from './ir/stage2.js';
 import { assertBundleDir, writeBundle, writeReport } from './synthesis/bundle.js';
 import { decodePng } from './ingest/png.js';
 import { screenStyle, shotPicture } from './synthesis/pictures.js';
-import { assemblePage, synthesize, type Synthesis } from './synthesis/synthesize.js';
-import { VlmClient, VlmError, type VlmOptions } from './synthesis/vlm.js';
+import { assemblePage, shotsForModel, synthesize, type Synthesis } from './synthesis/synthesize.js';
+import { isRefused, UnknownHostError, VlmClient, VlmError, type VlmOptions } from './synthesis/vlm.js';
 import { bundleReport, type BundleReport } from './verify/report.js';
 import { DEFAULT_REPAIR_LOOPS, masksAt, runStage4 } from './verify/stage4.js';
+
+/**
+ * Which shots the model gets: `all`; `none`; or `auto`, those that need it (see shotsForModel()). In `auto`, a server
+ * that cannot be reached is no error: the template takes its place.
+ */
+export const VLM_MODES = ['auto', 'all', 'none'] as const;
+export type VlmMode = (typeof VLM_MODES)[number];
 
 export interface CompileOptions {
   outDir: string;
   /** Null to compile without a model. */
   vlm: VlmOptions | null;
+  /** Default: `auto`. */
+  vlmMode?: VlmMode;
   /** How often the model may repair a 2D shot that does not look like the video. */
   maxRepairLoops?: number;
   /** Stage 4; tests without a graphics card replace it. */
@@ -61,21 +70,33 @@ function earlierRun(input: string, workDir: string): { telemetry: Telemetry | nu
  * `vid2html compile`: Stages 1 to 4. The results of Stages 1 and 2 go to `<outDir>.work`, beside the bundle, and a
  * second run with the same video continues from them. The stages follow each other, and each returns its VRAM first.
  */
-export async function compile(input: string, { outDir, vlm, maxRepairLoops = DEFAULT_REPAIR_LOOPS, verify = runStage4, signal, log = () => {} }: CompileOptions): Promise<Compiled> {
+export async function compile(input: string, { outDir, vlm, vlmMode = 'auto', maxRepairLoops = DEFAULT_REPAIR_LOOPS, verify = runStage4, signal, log = () => {} }: CompileOptions): Promise<Compiled> {
   const began = performance.now();
   const out = path.resolve(outDir);
   const workDir = `${out}.work`;
   assertBundleDir(out);
   const abort = signal ? { signal } : {};
-  const client = vlm ? new VlmClient(vlm) : null;
+  const client = vlm && vlmMode !== 'none' ? new VlmClient(vlm) : null;
+  const auto = vlmMode === 'auto';
+  const isLocal = client !== null && await client.isThisComputer().catch((error: unknown) => {
+    if (auto && error instanceof UnknownHostError) return false;
+    throw error;
+  });
   let { telemetry, ir } = earlierRun(input, workDir);
 
   if (client && !ir) {
     // Better now than after minutes of work.
-    const found = await client.probe(signal);
-    if (await client.isThisComputer()) {
+    const found = await client.probe(signal).catch((error: unknown) => {
+      if (auto && error instanceof UnknownHostError) return null;
+      throw error;
+    });
+    if (isLocal) {
       if (found?.inMemory) throw new VlmError(`A model server is running at ${client.url.href}. It would share the graphics memory with the other stages. Stop it, and start it when this program asks for it.`);
-    } else if (!found) throw new VlmError(`No connection to a model server at ${client.url.href}`);
+    } else if (!found) {
+      const why = `No connection to a model server at ${client.url.href}`;
+      if (!auto) throw new VlmError(why);
+      log(`Warning: ${why}. Shots that need it will be tried again in Stage 3.`);
+    }
   }
   if (!telemetry) {
     telemetry = await runStage1(input, workDir, { ...abort, onProgress: (step) => log(`Stage 1: ${step}`) });
@@ -85,12 +106,23 @@ export async function compile(input: string, { outDir, vlm, maxRepairLoops = DEF
     ir = await runStage2(path.join(workDir, 'telemetry.json'), workDir, abort);
   } else log('Stage 2: done in an earlier run');
 
-  if (client) {
+  /** The server as long as it works, and the shots for it; without a set, all of them. */
+  let model = client;
+  const only = client && auto ? { only: shotsForModel(ir) } : {};
+  const onLost = (error: VlmError): void => {
+    model = null;
+    log(`Warning: ${error.message}\n  The remaining shots get the template of the compiler. Their text is complete, but nothing describes the arrows of a diagram or what a camera filmed.\n  To add that, start the model server and run the same command again; Stages 1 and 2 are kept.`);
+  };
+  if (only.only?.size === 0) {
+    log('Stage 3: no shot needs the model');
+    model = null;
+  } else if (model) {
     try {
-      log(`Stage 3: model ${await client.connect(abort)}`);
+      log(`Stage 3: model ${await model.connect(abort)}${only.only ? ` for ${only.only.size} of ${ir.shots.length} shots` : ''}`);
     } catch (error) {
       if (!(error instanceof VlmError)) throw error;
-      throw new VlmError(`${error.message}\nStages 1 and 2 are done. Start the server and run the same command again to continue, or add --no-vlm. For example: llama-server -m model.gguf --mmproj mmproj.gguf --port 8080`);
+      if (auto && !isRefused(error)) onLost(error);
+      else throw new VlmError(`${error.message}\nStages 1 and 2 are done. Start the server and run the same command again to continue, or add --no-vlm. For example: llama-server -m model.gguf --mmproj mmproj.gguf --port 8080`);
     }
   } else log('Stage 3: without a model');
   const answers = path.join(workDir, 'answers');
@@ -98,7 +130,7 @@ export async function compile(input: string, { outDir, vlm, maxRepairLoops = DEF
   fs.mkdirSync(answers, { recursive: true });
   const { keyframes } = telemetry;
   const result = await synthesize(ir, {
-    ...abort, ...(client ? { vlm: client } : {}),
+    ...abort, ...(model ? { vlm: model } : {}), ...only, ...(auto ? { onLost } : {}),
     style: ({ screen, keyframes: own }) => {
       const k = screen?.keyframe ?? own[own.length >> 1];
       if (k === undefined) return '';
@@ -108,19 +140,19 @@ export async function compile(input: string, { outDir, vlm, maxRepairLoops = DEF
     onAnswer: (shot, attempt, answer) => fs.writeFileSync(path.join(answers, `shot-${shot}-${attempt}.txt`), answer),
     onShot: ({ shot, by, refused }, count) => {
       for (const why of refused) log(`  answer refused: ${why}`);
-      if (client) log(`Stage 3: shot ${shot + 1} of ${count} by the ${by}`);
+      if (model || by === 'model') log(`Stage 3: shot ${shot + 1} of ${count} by the ${by}`);
     }
   });
   writeBundle(out, { html: result.html, ir, assetRoot: workDir });
 
   // A model on this computer and Electron must not hold graphics memory at the same time (constitution law 3).
-  const untilGpuIsFree = client && await client.isThisComputer() ? { untilGpuIsFree: () => untilUnloaded(client, signal) } : {};
+  const untilGpuIsFree = client && isLocal ? { untilGpuIsFree: () => untilUnloaded(client, signal) } : {};
   let page = { html: result.html, tokens: result.tokens, tokensPerMinute: result.tokensPerMinute };
   let { parts } = result;
   let stage4: BundleReport['stage4'];
   try {
     const checked = await verify({
-      video: telemetry.source.video, outDir: out, ir, parts, vlm: client, maxLoops: maxRepairLoops, ...untilGpuIsFree, ...abort, log,
+      video: telemetry.source.video, outDir: out, ir, parts, vlm: model, ...only, maxLoops: maxRepairLoops, ...untilGpuIsFree, ...abort, log,
       onAnswer: (shot, loop, answer) => fs.writeFileSync(path.join(answers, `shot-${shot}-repair-${loop}.txt`), answer)
     });
     ({ parts } = checked);

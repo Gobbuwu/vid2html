@@ -16,6 +16,7 @@ import re
 import sys
 import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -30,6 +31,8 @@ from PIL import Image  # noqa: E402
 
 import merge  # noqa: E402
 import models  # noqa: E402
+import states  # noqa: E402
+from states import share  # noqa: E402
 
 GPU = "cuda"
 STARTED = time.monotonic()
@@ -266,13 +269,6 @@ class Element:
 
     def __post_init__(self) -> None:
         self.at = self.box
-
-
-def share(a: merge.Box, b: merge.Box) -> float:
-    """How much of `a` lies within `b`."""
-    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
-    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
-    return w * h / (a[2] * a[3]) if w > 0 and h > 0 else 0.0
 
 
 def find_regions(model, image: Image.Image) -> list[merge.Box]:
@@ -546,6 +542,7 @@ def main() -> None:
         frames.append(merge.Frame(n, k["time"], text_lines(image, read[k["file"]], hidden), hidden))
     seen = sum(len(p.key) for f in frames for p in f.lines)
     log(f"text: {sum(len(f.lines) for f in frames)} lines, {seen} characters")
+    as_read = [list(f.lines) for f in frames]  # merge() joins the pieces of a row
     docs = merge.merge(frames)
     documents = [document_json(d) for d in docs]
     kept = sum(len(merge.make_key(line["text"])) for d in documents for line in d["lines"])
@@ -568,6 +565,26 @@ def main() -> None:
         release()
         elements = join_elements(per_frame)
         log(f"elements: {sum(map(len, regions.values()))} regions, {len(elements)} different elements")
+
+    # Ticked boxes and selected items, and which shots show diagrams. Keyframes that share a file have the same.
+    def look_at(n: int) -> tuple[list[states.State], int]:
+        f = frames[n]
+        in_code = [(p.x, p.y, p.w, p.h) for p in f.lines if id(p) in code]
+        ids = {id(p) for p in as_read[n] if any(share((p.x, p.y, p.w, p.h), b) > 0.6 for b in in_code)}
+        image = np.asarray(picture(keyframes[n]["file"]))
+        return states.find_states(image, as_read[n], ids), states.count_shapes(image, as_read[n])
+
+    first = {k["file"]: n for n, k in reversed(list(enumerate(keyframes))) if shots[k["shot"]]["class"] == "2d_structured"}
+    with ThreadPoolExecutor(6) as pool:  # OpenCV does the work outside of Python's lock
+        looks = dict(zip(first, pool.map(look_at, first.values())))
+    found_states = states.join_states([(n, looks[k["file"]][0]) for n, k in enumerate(keyframes) if k["file"] in looks and shots[k["shot"]]["class"] == "2d_structured"])
+    log(f"states: {len(found_states)}")
+
+    def is_diagram(shot: int) -> bool:
+        """True if at least half of the keyframes show three or more shapes with a text in them."""
+        counts = [looks[k["file"]][1] for k in keyframes if k["shot"] == shot and k["file"] in looks]
+        return shots[shot]["class"] == "2d_structured" and len(counts) > 0 and 2 * sum(c >= 3 for c in counts) >= len(counts)
+
     crops = [e for e in elements if e.crop]
     if crops:
         model, tokenizer = caption_model()
@@ -596,18 +613,21 @@ def main() -> None:
 
     video = telemetry["video"]
     ir = {
-        "version": 1,
+        "version": 2,
         "source": {"input": telemetry["source"]["input"], "title": telemetry["source"]["title"]},
         "video": {k: video[k] for k in ("width", "height", "fps", "duration")},
         "partial": bool(args.keyframes),
         "shots": [{
-            "class": s["class"], "start": s["start"], "end": s["end"],
+            "class": s["class"], "diagram": is_diagram(i), "start": s["start"], "end": s["end"],
             "keyframes": [n for n, k in enumerate(keyframes) if k["shot"] == i],
             "insets": [inset_json(i, v) for v in s["insets"]],
         } for i, s in enumerate(shots)],
         "keyframes": [{"time": k["time"], "shot": k["shot"], "asset": whole.get(k["file"]) if shots[k["shot"]]["class"] == "live_action" else None} for k in keyframes],
         "documents": documents,
         "elements": [{"kind": e.kind, "label": e.label, "box": rounded(e.box), "keyframes": e.keyframes, "asset": e.asset} for e in elements],
+        "states": [{
+            "state": s.state, "label": s.label, **({"column": s.column} if s.column else {}), "box": rounded(s.box), "keyframes": s.keyframes,
+        } for s in found_states],
         "motions": [],  # runStage2() fits them
         "transcript": transcript,
     }

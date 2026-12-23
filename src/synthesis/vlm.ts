@@ -47,6 +47,12 @@ export class VlmError extends Error {
   }
 }
 
+/** The name of the host is unknown: a typing error, or a computer that is off. */
+export class UnknownHostError extends VlmError {}
+
+/** The server is there and wants another API key. Only the user can change that. */
+export const isRefused = ({ status }: VlmError): boolean => status === 401 || status === 403;
+
 const MAX_ANSWER_BYTES = 8 << 20;
 
 const LOOPBACK = new BlockList();
@@ -98,7 +104,7 @@ export class VlmClient implements Vlm {
     try {
       found = isIP(host) ? [host] : (await lookup(host, { all: true })).map((a) => a.address);
     } catch {
-      throw new VlmError(`Cannot find the host ${host} of --vlm-url`);
+      throw new UnknownHostError(`Cannot find the host ${host} of --vlm-url`);
     }
     const outside = found.find((a) => !isIn(LOOPBACK, a) && !isIn(LAN, a));
     if (outside !== undefined || found.length === 0) throw new VlmError(`${host} is not in the local network. The model has to run locally; nothing of a video is sent to the internet.`);
@@ -168,7 +174,7 @@ export class VlmClient implements Vlm {
       };
     } catch (error) {
       if (!(error instanceof VlmError)) throw error;
-      if (error.status === 401 || error.status === 403) throw error;
+      if (isRefused(error)) throw error;
       if (error.status !== undefined) return { models: [], inMemory: true };
       // A wrong address is an error of the user; a server that is off is not.
       await this.resolve();

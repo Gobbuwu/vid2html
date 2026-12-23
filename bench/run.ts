@@ -1,15 +1,15 @@
 // T4.3 acceptance benchmark: compiles every video of a folder, one after the other in this process, and checks the
 // acceptance criteria of specs/001-video-to-html-v1/spec.md.
-//   npm run bench -- --videos <folder> [--cut <video> [--audio <file>]] [--vlm-url <url>] [--max-repair-loops 2]
+//   npm run bench -- --videos <folder> [--cut <video> [--audio <file>]] [--vlm-url <url> [--vlm-mode all]] [--max-repair-loops 2]
 //                    [--fresh] [--report out/bench/report.json]
 // --cut fills an empty folder with ten 60-second clips of one long video (needs ffmpeg). Without --vlm-url there is no
-// model, so no repair either. --fresh repeats Stages 1 and 2. The key of the server comes from VLM_API_KEY.
+// model, so no repair either; with it, the model gets every shot unless --vlm-mode auto is given. --fresh repeats Stages 1 and 2. The key of the server comes from VLM_API_KEY.
 // The exit code is 1 if a criterion is not met.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { compile } from '../dist/compile.js';
+import { compile, VLM_MODES } from '../dist/compile.js';
 import { loadAddon, pinnedAdapter } from '../dist/native/addon.js';
 import { validateHtml } from '../dist/synthesis/validator.js';
 import { VlmError } from '../dist/synthesis/vlm.js';
@@ -24,7 +24,7 @@ const CLIP_SECONDS = 60;
 const { values } = parseArgs({
   options: {
     videos: { type: 'string', default: 'out/bench/videos' }, cut: { type: 'string' }, audio: { type: 'string' }, fresh: { type: 'boolean', default: false },
-    'vlm-url': { type: 'string' }, 'max-repair-loops': { type: 'string', default: '2' }, report: { type: 'string', default: 'out/bench/report.json' }
+    'vlm-url': { type: 'string' }, 'vlm-mode': { type: 'string', default: 'all' }, 'max-repair-loops': { type: 'string', default: '2' }, report: { type: 'string', default: 'out/bench/report.json' }
   }
 });
 
@@ -81,6 +81,8 @@ const addon = loadAddon();
 const adapter = pinnedAdapter();
 const outRoot = path.join(path.dirname(folder), 'pages');
 const vlm = values['vlm-url'] ? { url: values['vlm-url'], ...(process.env.VLM_API_KEY ? { apiKey: process.env.VLM_API_KEY } : {}) } : null;
+const vlmMode = VLM_MODES.find((m) => m === values['vlm-mode']);
+if (!vlmMode) throw new Error(`--vlm-mode takes ${VLM_MODES.join(', ')}`);
 const gpu = watchGpu();
 const results: VideoResult[] = [];
 const began = performance.now();
@@ -94,7 +96,7 @@ for (const video of videos) {
   console.log(`\n${video}`);
   const result: Partial<VideoResult> = {};
   try {
-    const { shots, report } = await compile(path.join(folder, video), { outDir, vlm, maxRepairLoops: Number(values['max-repair-loops']), log: (m) => {
+    const { shots, report } = await compile(path.join(folder, video), { outDir, vlm, vlmMode, maxRepairLoops: Number(values['max-repair-loops']), log: (m) => {
       console.log(`  ${m}`);
       if (m.startsWith('Stage 4: no more repairs: ')) serverError = m;
     } });
@@ -165,7 +167,7 @@ const criteria: Criterion[] = [
 
 const report = {
   version: 1, date: new Date().toISOString(), passed: criteria.every((c) => c.passed !== false), criteria,
-  setup: { adapter: adapter.name, model: vlm !== null, maxRepairLoops: Number(values['max-repair-loops']), seconds: Math.round((performance.now() - began) / 1000) },
+  setup: { adapter: adapter.name, model: vlm !== null, vlmMode: vlm ? vlmMode : 'none', maxRepairLoops: Number(values['max-repair-loops']), seconds: Math.round((performance.now() - began) / 1000) },
   notes: [
     'Tokens are an estimate by src/synthesis/tokens.ts. A picture counts as 1,568 tokens at most.',
     'The F1 compares the page with the text that the OCR read. It says nothing about mistakes of the OCR itself.',

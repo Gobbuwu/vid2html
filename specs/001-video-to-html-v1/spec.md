@@ -4,8 +4,13 @@
 A local Windows CLI (`vid2html`) that accepts either a local video file (`.mp4`, `.mkv`, `.webm`) or a YouTube URL (ingested via `yt-dlp`).
 
 ```bash
-vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-loops 2] [--vlm-url http://127.0.0.1:8080/v1]
+vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-loops 2] [--vlm-mode auto|all|none] [--vlm-url http://127.0.0.1:8080/v1]
 ```
+
+`--vlm-mode` (since v1.1) says which shots the local VLM works on, in Stage 3 and in the repair loop of Stage 4:
+- `auto` (default): `live_action` shots, and `2d_structured` shots that show diagrams (at least three shapes with a text in their middle on at least half of the keyframes). Without such a shot, the server is not contacted. If the server cannot be reached or fails, `compile` warns and these shots get the default template.
+- `all`: every shot, as in v1.0. A server that cannot be reached is an error.
+- `none`, the same as `--no-vlm`: no shot.
 
 ## 2. Output Bundle Structure
 - `index.html`: Pure semantic HTML5 + inline CSS + `<script type="application/ld+json" id="transcript">` + `<script src="./seek-runtime.js"></script>`.
@@ -24,18 +29,20 @@ vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-lo
 ### FR-2: Local Vision Grounding & Audio Alignment (Stage 2)
 - Extract audio track without FFmpeg (`extractMp4AudioTrack()` or `yt-dlp` audio stream) and generate word-level timestamped transcript via local Whisper (`faster-whisper` / `whisper.cpp`).
 - Run local ONNX/TensorRT OCR on adaptive keyframes to extract verbatim text and bounding boxes (zero VLM text hallucination).
+- For `2d_structured` shots, read from the pixels, without a model, what the text does not say: the state of checkboxes (`checked`, `mixed`, `unchecked`), the shape that a drawing program shows as selected (a frame with handles at its corners), and the one item of a list or menu that is highlighted (since v1.1).
 - For `2d_structured` shots, extract UI widget hierarchy (local OmniParser / lightweight detector) and fit CSS `cubic-bezier()` easing curves from Stage 1 optical flow vectors.
 
 ### FR-3: Hybrid Semantic HTML Synthesis (Stage 3)
 - Query the local VLM (via OpenAI-compatible API) using `SceneIR` + keyframe contact sheets to synthesize:
   - **For `2d_structured` shots:** Semantic DOM (`<header>`, `<nav>`, `<main>`, `<code>`, `<table>`, `<svg>`) with exact verbatim OCR text and `data-t-start` / `data-t-end` attributes.
   - **For `live_action` shots:** Compact `<section data-scene="live" data-t-start="..." data-t-end="...">` containing aligned transcript, on-screen OCR, dense semantic description, and `<img>` references to `assets/*.webp`.
+- The compiler writes the states of FR-2 itself, after the content of the shot, as `class="state"` with `data-t-start` / `data-t-end`: a table with ☑, ☐, ⊟ and `?` (not recognized) for checkboxes, and `Selected: …` or `Highlighted: …` lines. They do not count as OCR text in Stage 4 and are hidden for the SSIM.
 - Enforce a strict HTML validator that rejects any `<script>` tags, inline JS handlers, or base64 data URIs before Stage 4.
 
 ### FR-4: Closed-Loop GPU Verification & Surgical Repair (Stage 4)
 - Launch warm `seek2mp4` Electron 45.0.0 OSR daemon (pinned to NVIDIA `LUID`) and render `2d_structured` verification timestamps into D3D11 shared textures using `#__mk` marker sync.
 - Run HLSL `csVerifyFrameDiff` in VRAM against Stage 1 NV12 reference frames to compute PSNR, 8x8 SSIM, and worst-tile error crops (masking any PiP webcam boxes).
-- If a `2d_structured` shot is below 0.88 SSIM (the goal of the repair loop, not an acceptance limit), pass only the top 3 worst-error crops + diff diagnostics back to the local VLM for targeted declarative HTML/CSS repair (capped at `--max-repair-loops`, default 2).
+- If a `2d_structured` shot that `--vlm-mode` gives to the VLM is below 0.88 SSIM (the goal of the repair loop, not an acceptance limit), pass only the top 3 worst-error crops + diff diagnostics back to the local VLM for targeted declarative HTML/CSS repair (capped at `--max-repair-loops`, default 2).
 
 ## 4. Acceptance Criteria (Definition of Done for v1)
 1. **Token Compression:** On a 60-second 1080p mixed YouTube tutorial (screencast + talking head), `index.html` must be **<= 8,000 tokens** (>= 15x reduction vs. 1 FPS frame-based vision APIs).
