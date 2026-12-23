@@ -1,4 +1,5 @@
 import { loadAddon, unwrap, type ReferenceVideoInfo } from '../native/addon.js';
+import { InsetFinder } from './insets.js';
 import { reduceFrame, TILE_BYTES, type FrameStats, type Grid } from './tiles.js';
 
 /** Frames per native call: about a quarter of a second of work, so that an abort is quick. */
@@ -41,10 +42,14 @@ export class ReferenceVideo {
     }
   }
 
-  async analyze(signal?: AbortSignal): Promise<FrameStats[]> {
+  async analyze(signal?: AbortSignal): Promise<{ frames: FrameStats[]; insetFinder: InsetFinder }> {
     const frames: FrameStats[] = [];
-    for await (const { time, tiles } of this.tiles(signal)) frames.push(reduceFrame(time, tiles, this.grid));
-    return frames;
+    const insetFinder = new InsetFinder(this.grid);
+    for await (const { time, tiles } of this.tiles(signal)) {
+      frames.push(reduceFrame(time, tiles, this.grid));
+      insetFinder.add(time, tiles);
+    }
+    return { frames, insetFinder };
   }
 
   /** The frame that is on screen at `seconds`. */

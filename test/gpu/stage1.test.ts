@@ -82,6 +82,25 @@ describe('Stage 1 on a local MP4', () => {
   it('leaves no VRAM in use for Stage 2', () => expect(vram()).toBeLessThan(0.1));
 });
 
+describe('A presenter in the corner of a screencast', () => {
+  it.runIf(fs.existsSync(FOOTAGE))('is reported as an inset and causes no keyframes', async () => {
+    const font = "fontfile='C\\:/Windows/Fonts/consola.ttf'";
+    const lines = Array.from({ length: 14 }, (_, k) => `drawtext=${font}:text='const value${k} = compute(${k}, input)':fontsize=26:fontcolor=white:x=60:y=${40 + k * 44}:enable='${k < 7 ? 'gte(t,0)' : 'gte(t,7)'}'`);
+    await ffmpeg('-f', 'lavfi', '-i', `color=0x1e1e1e:size=1280x720:rate=30:duration=14,${lines.join(',')}`, '-stream_loop', '-1', '-t', '14', '-i', FOOTAGE,
+      '-filter_complex', '[1]scale=480:270,fps=30,format=yuv420p,setsar=1[p];[0][p]overlay=780:430,format=yuv420p', '-t', '14', '-c:v', 'libx264', '-crf', '21', at('presenter.mp4'));
+    const t = await runStage1(at('presenter.mp4'), at('presenter'));
+    expect(t.shots.map((s) => s.class)).toEqual(['2d_structured']);
+    expect(t.shots[0]!.insets).toHaveLength(1);
+    const { box, start, end } = t.shots[0]!.insets[0]!;
+    expect([start, end]).toEqual([0, t.shots[0]!.end]);
+    expect(box.x).toBeGreaterThan(640);
+    expect(box.x).toBeLessThanOrEqual(780);
+    expect(box.x + box.width).toBeGreaterThanOrEqual(1260);
+    // One keyframe for each half of the code, at the time it appears.
+    expect(t.keyframes.map((k) => Math.floor(k.time))).toEqual([0, 7]);
+  });
+});
+
 describe('yt-dlp', () => {
   it('downloads video and audio as separate files that Stage 1 can open', async () => {
     // A DASH manifest on localhost stands in for YouTube, which also serves separate streams.

@@ -13,7 +13,7 @@
   - HEVC is decoded through the NVIDIA driver (`vendor/nv-codec-headers`), because Windows has no free HEVC decoder. 8-bit 4:2:0 only; 10-bit video is refused.
 - [x] **T1.2** Author `csAnalyzeMotion.hlsl` (CS 5.0) to compute frame-to-frame L1 deltas, dirty-region bounding boxes, and static-pixel persistence from NV12 + `nvofapi64.dll` 4x4 flow vectors.
 - [x] **T1.3** Implement `ingest/youtube.ts` (`yt-dlp` wrapper) and the Stage 1 Scene Gate classifier (`2d_structured` vs. `live_action`).
-  - Classifier thresholds were tuned on UI recordings, motion graphics and one real camera clip. Check them again on the videos of T4.3. No YouTube video was downloaded yet: the wrapper is tested against a local DASH stream, the format choice against YouTube metadata.
+  - Checked on a 24-minute YouTube screencast with a presenter in the corner. `telemetry.json` lists such camera pictures as `insets`, and Stage 3 must keep them out of the DOM. Keyframes of a scrolled page overlap, so Stage 3 has to merge their text. The classifier still needs more kinds of video (T4.3).
 
 ## Phase 2: Stage 2 Local ML Worker & SceneIR
 - [ ] **T2.1** Define strict Zod schema for `scene-ir.json` in `src/ir/schema.ts`.

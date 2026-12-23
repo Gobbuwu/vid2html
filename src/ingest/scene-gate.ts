@@ -1,3 +1,4 @@
+import type { Insets } from './insets.js';
 import type { FrameStats } from './tiles.js';
 
 /** Where Stage 3 sends a shot: semantic DOM, or a compact timeline block with keyframes. */
@@ -35,6 +36,8 @@ export interface KeyframePick {
   frame: number;
   shot: number;
   reason: KeyframeReason;
+  /** Index of an earlier pick with the same content, if the screen went back to it. */
+  repeats?: number;
 }
 
 const median = (v: number[]): number => {
@@ -168,12 +171,45 @@ const MIN_GAP = 2; // seconds between keyframes of one 2D shot
 const MAX_GAP = 5; // ... while the picture never settles
 const LIVE_SPAN = 10; // seconds of live action per keyframe
 
+/** A mouse cursor touches up to 4 tiles, and leaves the ones where it was. */
+const CURSOR = 4;
+/** This share of the tiles can lose content without a new state. Selected text has less contrast, and a closed menu shows nothing new. */
+const MAX_LOST = 0.03;
+
+/**
+ * Whether frame b shows nothing that frame a does not. Outlines decide, not brightness: selecting text
+ * recolors many tiles, but adds no text. Brightness counts only where neither frame has outlines.
+ */
+function sameContent(a: FrameStats, b: FrameStats, hiddenA: Uint8Array | null, hiddenB: Uint8Array | null): boolean {
+  const n = a.hardTiles.length;
+  let added = 0;
+  let lost = 0;
+  for (let i = 0; i < n; i++) {
+    if (hiddenB?.[i]) continue;
+    const x = a.hardTiles[i]!;
+    const y = b.hardTiles[i]!;
+    if (hiddenA?.[i]) added += y >= 4 ? 1 : 0;
+    else if (y >= x + 4 && y >= 1.5 * x) added++;
+    else if (x >= y + 4 && x >= 1.5 * y) lost++;
+    else if (x < 4 && y < 4 && Math.abs(a.thumbnail[i]! - b.thumbnail[i]!) >= 8) lost++;
+  }
+  // Something that moved is gone from its old place; a short new word is not, and counts from 2 tiles on.
+  return added <= (lost > 0 ? CURSOR : 1) && lost <= Math.max(CURSOR, MAX_LOST * n);
+}
+
 /**
  * 2D shots get a keyframe for every new state, once it has settled, and one of their last picture,
  * which holds the finished code or slide. Live shots get their calmest frame, one per 10 seconds.
+ * Insets do not count: a presenter who moves in the corner is no new state of the screen.
  */
-export function pickKeyframes(frames: FrameStats[], shots: Shot[]): KeyframePick[] {
-  return shots.flatMap((s, shot) => (s.class === 'live_action' ? pickLive(frames, s, shot) : pick2d(frames, s, shot)));
+export function pickKeyframes(frames: FrameStats[], shots: Shot[], insets?: Insets): KeyframePick[] {
+  const picks: KeyframePick[] = [];
+  const screens: number[] = []; // indices of the 2D picks that show something for the first time
+  shots.forEach((s, shot) => {
+    if (s.class === 'live_action') picks.push(...pickLive(frames, s, shot));
+    else pick2d(frames, s, shot, picks, screens, insets);
+  });
+  return picks;
 }
 
 function pickLive(frames: FrameStats[], s: Shot, shot: number): KeyframePick[] {
@@ -188,37 +224,37 @@ function pickLive(frames: FrameStats[], s: Shot, shot: number): KeyframePick[] {
   });
 }
 
-function pick2d(frames: FrameStats[], s: Shot, shot: number): KeyframePick[] {
-  const picks: KeyframePick[] = [];
-  const isNew = (i: number): boolean => {
-    const last = picks.at(-1);
-    if (!last) return true;
-    const a = frames[last.frame]!.thumbnail;
-    const b = frames[i]!.thumbnail;
-    let tiles = 0;
-    for (let k = 0; k < a.length; k++) if (Math.abs(a[k]! - b[k]!) >= 2) tiles++;
-    return tiles > Math.max(4, a.length * 0.005); // a moving cursor touches up to 4 tiles
+function pick2d(frames: FrameStats[], s: Shot, shot: number, picks: KeyframePick[], screens: number[], insets?: Insets): void {
+  const maskOf = (i: number): Uint8Array | null => insets?.maskAt(frames[i]!.time) ?? null;
+  const changedAt = (i: number): number => {
+    const mask = maskOf(i);
+    const { changed, changedTiles } = frames[i]!;
+    return mask ? changedTiles.reduce((a, c, k) => (mask[k] ? a : a + c), 0) / (255 * mask.length) : changed;
+  };
+  const same = (a: number, b: number): boolean => sameContent(frames[a]!, frames[b]!, maskOf(a), maskOf(b));
+  let last: number | null = null; // frame of this shot's latest pick
+  const pick = (frame: number, reason: KeyframeReason): void => {
+    if (last !== null && same(last, frame)) return;
+    const repeats = screens.findLast((k) => same(picks[k]!.frame, frame));
+    if (repeats === undefined) screens.push(picks.length);
+    picks.push({ frame, shot, reason, ...(repeats === undefined ? {} : { repeats }) });
+    last = frame;
   };
   let quietSince = frames[s.first]!.time;
   let settledAt = -Infinity; // the last time the picture was still
   for (let i = s.first; i < s.end; i++) {
-    const { time, changed } = frames[i]!;
-    if (i > s.first && changed >= QUIET) quietSince = time;
-    const last = picks.at(-1);
-    const gap = last ? time - frames[last.frame]!.time : Infinity;
+    const { time } = frames[i]!;
+    if (i > s.first && changedAt(i) >= QUIET) quietSince = time;
+    const gap = last === null ? Infinity : time - frames[last]!.time;
     const settled = time - quietSince >= SETTLE;
     if (settled) settledAt = time;
-    if (settled && gap >= MIN_GAP) {
-      if (isNew(i)) picks.push({ frame: i, shot, reason: 'settled' });
-    } else if (last ? Math.min(gap, time - settledAt) >= MAX_GAP : time - s.startTime >= MIN_GAP) {
-      if (isNew(i)) picks.push({ frame: i, shot, reason: 'interval' });
-    }
+    if (settled && gap >= MIN_GAP) pick(i, 'settled');
+    else if (last === null ? time - s.startTime >= MIN_GAP : Math.min(gap, time - settledAt) >= MAX_GAP) pick(i, 'interval');
   }
   // The last picture before the shot ends, but not one that is already part of a transition.
   let final = s.end - 1;
   for (let i = s.end - 1; i > s.first && frames[s.end - 1]!.time - frames[i]!.time < 0.5; i--) {
-    if (frames[i]!.changed < QUIET) { final = i; break; }
+    if (changedAt(i) < QUIET) { final = i; break; }
   }
-  if (isNew(final)) picks.push({ frame: final, shot, reason: 'final' });
-  return picks;
+  pick(final, 'final');
 }

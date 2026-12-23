@@ -57,7 +57,7 @@ export function ytDlpArgs(url: string, dir: string, results: string): string[] {
     '--js-runtimes', 'deno', '--js-runtimes', `node:${process.execPath}`, // YouTube needs one of them
     '--match-filters', '!is_live',
     '-f', 'bv[ext=mp4][dynamic_range=?SDR]/b[ext=mp4],ba[ext=m4a]/ba', // a comma separates downloads, a slash alternatives
-    '-S', 'res:1080,vcodec:h264,channels:2',
+    '-S', 'res:1080,vcodec:h264,lang,channels:2', // lang: the original sound before dubbed versions
     '-P', dir, '-o', 'source.%(format_id)s.%(ext)s',
     '--print-to-file', 'after_move:%(.{id,title,duration,webpage_url,filepath,vcodec,acodec})j', results,
     '--', url

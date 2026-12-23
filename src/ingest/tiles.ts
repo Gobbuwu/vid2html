@@ -97,6 +97,10 @@ export interface FrameStats {
   regions: Region[];
   /** Mean luma of every tile, a thumbnail of the frame. */
   thumbnail: Uint8Array;
+  /** Changed share of every tile, 0..255. */
+  changedTiles: Uint8Array;
+  /** Hard luma steps (outlines of text and shapes) in every tile, 0..255. */
+  hardTiles: Uint8Array;
 }
 
 /** A tile whose changed pixels are fewer than this share holds coding noise, not a change. */
@@ -116,7 +120,7 @@ export function reduceFrame(time: number, tiles: Buffer, grid: Grid): FrameStats
   if (tiles.length !== n * TILE_BYTES) throw new Error(`expected ${n * TILE_BYTES} bytes of tiles, got ${tiles.length}`);
   const s: FrameStats = {
     time, l1: 0, changed: 0, static: 0, flat: 0, hard: 0, soft: 0, moving: 0, entropy: 0, flowX: 0, flowY: 0, regions: [],
-    thumbnail: new Uint8Array(n)
+    thumbnail: new Uint8Array(n), changedTiles: new Uint8Array(n), hardTiles: new Uint8Array(n)
   };
   const dirty: (DirtyTile | null)[] = new Array(n);
   let area = 0;
@@ -137,6 +141,8 @@ export function reduceFrame(time: number, tiles: Buffer, grid: Grid): FrameStats
     s.flowX += m * t.flowX;
     s.flowY += m * t.flowY;
     s.thumbnail[i] = t.luma;
+    s.changedTiles[i] = Math.round(t.changed * 255);
+    s.hardTiles[i] = Math.round(t.hard * 255);
     dirty[i] = t.dirty && t.changed >= DIRTY_MIN ? { box: t.dirty, motion: m, flowX: t.flowX, flowY: t.flowY } : null;
   }
   for (const k of ['l1', 'changed', 'static', 'flat', 'hard', 'soft'] as const) s[k] /= area;

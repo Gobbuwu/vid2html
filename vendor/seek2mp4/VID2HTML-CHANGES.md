@@ -18,6 +18,7 @@ Added files:
 - `native/osr_host.h`: Job Object processes, shared texture reader, handle and VRAM statistics.
 - `native/reference_video.h`: Stage 1 reference video (`openReferenceVideo` and three more exports): NVDEC
   into VRAM, NVOF flow, tile summaries, single frames for keyframes, full release.
+- `native/mp4_edit_list.h`: lets Media Foundation read YouTube's fragmented MP4 files.
 - `native/nvdec_hevc.h`: HEVC decoding with the NVIDIA driver, declared by `../nv-codec-headers`.
 - `native/shaders/csAnalyzeMotion.hlsl`, `native/shaders/csCopyPlane.hlsl`: their CS 5.0 shaders.
 - `native/binding.gyp`, `scripts/build-native-gyp.mjs`: node-gyp build (`npm run build:native` in the

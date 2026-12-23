@@ -31,6 +31,7 @@ static const char* codec_name(const GUID& g) {
   return "other";
 }
 
+#include "mp4_edit_list.h"
 #include "nvdec_hevc.h"
 
 // A decoded NV12 frame in VRAM: a slice of a Media Foundation decoder array, kept by its sample, or a slot
@@ -132,7 +133,7 @@ struct ReferenceVideo {
     if (FAILED(MFCreateAttributes(&attrs, 2))) { err = "MFCreateAttributes failed"; return false; }
     attrs->SetUnknown(MF_SOURCE_READER_D3D_MANAGER, mgr);
     attrs->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE);
-    hr = MFCreateSourceReaderFromURL(utf8_to_wide(path).c_str(), attrs, &reader);
+    hr = create_source_reader(path, attrs, &reader);
     attrs->Release();
     if (FAILED(hr)) { err = hr_error("Opening the video", hr); return false; }
 
@@ -181,7 +182,7 @@ struct ReferenceVideo {
   bool openHevc(const std::string& path, IMFMediaType* nativeType, std::string& err) {
     const DWORD stream = (DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM;
     safe_release(reader);
-    HRESULT hr = MFCreateSourceReaderFromURL(utf8_to_wide(path).c_str(), nullptr, &reader);
+    HRESULT hr = create_source_reader(path, nullptr, &reader);
     if (SUCCEEDED(hr)) hr = reader->SetStreamSelection((DWORD)MF_SOURCE_READER_ALL_STREAMS, FALSE);
     if (SUCCEEDED(hr)) hr = reader->SetStreamSelection(stream, TRUE);
     if (SUCCEEDED(hr)) hr = reader->SetCurrentMediaType(stream, nullptr, nativeType);

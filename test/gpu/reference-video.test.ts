@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -163,6 +164,32 @@ describe('openReferenceVideo', () => {
     } finally {
       video.close();
     }
+  });
+
+  // YouTube's files look like this. Media Foundation alone opens them, but returns no frames.
+  it.each(['h264', 'hevc'] as const)('reads a fragmented %s MP4 with an edit list', async (codec) => {
+    const file = at(`${codec}-fragmented.mp4`);
+    await ffmpeg('-i', at(`${codec}.mp4`), '-c', 'copy', '-movflags', 'dash+delay_moov+skip_trailer', file);
+    const data = fs.readFileSync(file);
+    const elst = data.indexOf('elst');
+    expect(elst).toBeGreaterThan(0);
+    data.writeUInt32BE(4000, elst + 12); // ffmpeg leaves the duration of the edit at 0, YouTube fills it in
+    fs.writeFileSync(file, data);
+    const read = async (name: string): Promise<string[]> => {
+      const video = ReferenceVideo.open(at(name));
+      try {
+        const frames: string[] = [];
+        for await (const { time, tiles } of video.tiles()) frames.push(`${time.toFixed(3)} ${createHash('sha1').update(tiles).digest('hex')}`);
+        const image = await video.readFrame(1);
+        expect(image.time).toBeCloseTo(1, 4);
+        return frames;
+      } finally {
+        video.close();
+      }
+    };
+    const frames = await read(`${codec}-fragmented.mp4`);
+    expect(frames).toHaveLength(100);
+    expect(frames).toEqual(await read(`${codec}.mp4`));
   });
 
   it('refuses what NVDEC cannot turn into 8-bit NV12, and frees the VRAM', () => {

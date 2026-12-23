@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng } from './png.js';
+import { insideInset, type Inset, type Insets } from './insets.js';
 import { ReferenceVideo } from './reference-video.js';
 import { gateScenes, pickKeyframes, type KeyframeReason, type SceneClass, type ShotFeatures } from './scene-gate.js';
-import { boundingBox, type Box, type FrameStats, type Grid } from './tiles.js';
+import { boundingBox, type Box, type FrameStats, type Grid, type Region } from './tiles.js';
 import { downloadYouTube } from './youtube.js';
 
 export interface TelemetryShot {
@@ -19,12 +20,17 @@ export interface TelemetryShot {
   features: ShotFeatures;
   /** Everything that changes during the shot, null if nothing does. */
   dirty: Box | null;
+  /** Camera pictures inside a 2D shot, such as a presenter in the corner. Not part of `dirty`, `motion` or the DOM. */
+  insets: Inset[];
   /** Indices into `keyframes`. */
   keyframes: number[];
 }
 
 export interface TelemetryKeyframe {
-  /** Relative to telemetry.json. Lossless; the bundle's .webp assets are made from it. */
+  /**
+   * Relative to telemetry.json. Lossless; the bundle's .webp assets are made from it. Two keyframes share
+   * a file when the screen went back to earlier content, so Stage 2 reads each file once.
+   */
   file: string;
   time: number;
   frame: number;
@@ -66,11 +72,17 @@ const round = (v: number, digits: number): number => Number(v.toFixed(digits));
 /** Small regions beside the largest ones are coding noise or details that OCR finds on the keyframes. */
 const MAX_REGIONS = 16;
 
+/** Changed regions of one frame outside the insets. */
+function screenRegions(f: FrameStats, insets: Insets, grid: Grid): Region[] {
+  const mask = insets.maskAt(f.time);
+  return mask ? f.regions.filter((r) => !insideInset(r, mask, grid)) : f.regions;
+}
+
 /** Velocity regions of one frame; the flow is per frame, and frames may have different lengths. */
-function regionsOf(frames: FrameStats[], i: number): TelemetryRegion[] {
+function regionsOf(frames: FrameStats[], i: number, regions: Region[]): TelemetryRegion[] {
   const seconds = i > 0 ? frames[i]!.time - frames[i - 1]!.time : 0;
   const speed = (flow: number): number => (seconds > 0 ? round(flow / seconds, 1) : 0);
-  return frames[i]!.regions.slice(0, MAX_REGIONS).map((r) => [r.x, r.y, r.width, r.height, speed(r.flowX), speed(r.flowY)]);
+  return regions.slice(0, MAX_REGIONS).map((r) => [r.x, r.y, r.width, r.height, speed(r.flowX), speed(r.flowY)]);
 }
 
 /** Writes through a second name, so that a file with the final name is always complete. */
@@ -99,21 +111,28 @@ export async function runStage1(input: string, outDir: string, { signal, onProgr
   let telemetry: Telemetry;
   try {
     onProgress?.('analyze');
-    const frames = await video.analyze(signal);
+    const { frames, insetFinder } = await video.analyze(signal);
+    const { grid } = video;
     const { codec, width, height, fps, adapterLuid } = video.info;
     const shots = gateScenes(frames, video.info.duration);
-    const picks = pickKeyframes(frames, shots);
+    const insets = insetFinder.find(shots);
+    const picks = pickKeyframes(frames, shots, insets);
 
     onProgress?.('keyframes');
     fs.mkdirSync(keyframeDir, { recursive: true });
     for (const f of fs.readdirSync(keyframeDir)) if (/^\d+\.png(\.tmp)?$/.test(f)) fs.rmSync(path.join(keyframeDir, f)); // an earlier run
     const keyframes: TelemetryKeyframe[] = [];
-    for (const [k, pick] of picks.entries()) {
+    let files = 0;
+    for (const { repeats, ...pick } of picks) {
       signal?.throwIfAborted();
       const time = frames[pick.frame]!.time;
+      if (repeats !== undefined) {
+        keyframes.push({ file: keyframes[repeats]!.file, time: round(time, 4), ...pick });
+        continue;
+      }
       const image = await video.readFrame(time);
       if (Math.abs(image.time - time) > 0.001) throw new Error(`Seeking to the frame at ${time} s gave the one at ${image.time} s`);
-      const file = `${String(k + 1).padStart(4, '0')}.png`;
+      const file = `${String(++files).padStart(4, '0')}.png`;
       writeWhole(path.join(keyframeDir, file), await encodePng(image.rgb, image.width, image.height));
       keyframes.push({ file: `keyframes/${file}`, time: round(time, 4), ...pick });
     }
@@ -123,7 +142,7 @@ export async function runStage1(input: string, outDir: string, { signal, onProgr
       source,
       video: { codec, width, height, fps: round(fps, 3), duration: round(shots.at(-1)?.endTime ?? 0, 4), frameCount: frames.length },
       gpu: { adapterLuid },
-      grid: video.grid,
+      grid,
       shots: shots.map((s, i) => ({
         class: s.class,
         liveScore: round(s.liveScore, 3),
@@ -132,7 +151,9 @@ export async function runStage1(input: string, outDir: string, { signal, onProgr
           persistence: round(s.features.persistence, 4), flowEntropy: round(s.features.flowEntropy, 4), soft: round(s.features.soft, 4),
           sharpness: round(s.features.sharpness, 4), flatness: round(s.features.flatness, 4)
         },
-        dirty: boundingBox(frames.slice(s.first + 1, s.end).flatMap((f) => f.regions)), // the first frame's changes belong to the cut
+        // The first frame's changes belong to the cut.
+        dirty: boundingBox(frames.slice(s.first + 1, s.end).flatMap((f) => screenRegions(f, insets, grid))),
+        insets: insets.list(s.startTime, s.endTime).map((v) => ({ ...v, start: round(v.start, 4), end: round(v.end, 4) })),
         keyframes: keyframes.flatMap((k, n) => (k.shot === i ? [n] : []))
       })),
       keyframes,
@@ -144,7 +165,10 @@ export async function runStage1(input: string, outDir: string, { signal, onProgr
         flowEntropy: frames.map((f) => round(f.entropy, 3))
       },
       motion: shots.filter((s) => s.class === '2d_structured').flatMap((s) =>
-        frames.slice(s.first, s.end).flatMap((f, i) => (f.regions.length > 0 ? [{ frame: s.first + i, regions: regionsOf(frames, s.first + i) }] : [])))
+        frames.slice(s.first, s.end).flatMap((f, i) => {
+          const regions = screenRegions(f, insets, grid);
+          return regions.length > 0 ? [{ frame: s.first + i, regions: regionsOf(frames, s.first + i, regions) }] : [];
+        }))
     };
   } finally {
     video.close();
