@@ -24,9 +24,16 @@
 - [x] **T2.3** Implement deterministic `cubic-bezier()` easing regression in `src/ir/easing.ts` from Stage 1 NVOF velocity vectors.
 
 ## Phase 3: Stage 3 Hybrid HTML Synthesis
-- [ ] **T3.1** Implement OpenAI-compatible VLM client (`src/synthesis/vlm.ts`) supporting both local `127.0.0.1` and LAN RX 9060 XT `llama-server`.
-- [ ] **T3.2** Build prompt templates for `2d_structured` (semantic DOM + verbatim OCR) and `live_action` (compact semantic `<section>` + `.webp` refs).
-- [ ] **T3.3** Wire the HTML security validator and bundle writer (`index.html`, `seek-runtime.js`, `assets/*.webp`, `scene-ir.json`).
+- [x] **T3.1** Implement OpenAI-compatible VLM client (`src/synthesis/vlm.ts`) supporting both local `127.0.0.1` and LAN RX 9060 XT `llama-server`.
+  - Tested only against a mock HTTP server: no model server is installed on the laptop yet. It accepts this computer and private network addresses only (law 4). Current `llama-server` builds listen on port 9931, so start it with `--port 8080` or pass `--vlm-url`.
+  - A model server on this computer must be off during Stages 1 and 2 (law 3). `compile` stops with a message if it is running then, and a second run continues from `<out>.work`.
+- [x] **T3.2** Build prompt templates for `2d_structured` (semantic DOM + verbatim OCR) and `live_action` (compact semantic `<section>` + `.webp` refs).
+  - The model does not write the text of the screen. It answers with elements that have `data-lines="3-9"`, and `src/synthesis/fragment.ts` puts the OCR lines in, with their times. Lines that it leaves out are added. An answer that breaks a rule is asked for once more, and then the shot gets the default template.
+  - Each line is in the first shot that shows it; a later shot names the document with `data-see`. So `seek(t)` does not show the text of a document again when the video comes back to it, which Stage 4 has to allow for. Fitted easing curves and icon captions are only in `scene-ir.json`.
+  - The quality of the prompts with a real model is not known yet.
+- [x] **T3.3** Wire the HTML security validator and bundle writer (`index.html`, `seek-runtime.js`, `assets/*.webp`, `scene-ir.json`).
+  - 24-minute screencast, `--no-vlm`: about 40,400 tokens, 1,669 per minute; all 1,763 lines and all of the speech are in the page. A 60-second mixed clip through Stages 1 to 3: about 1,900 tokens, 62 s.
+  - The transcript is in the sections (`p.speech`). The `<script id="transcript">` element of the specification has only the title, length and language, because a second copy would double the tokens of the speech. `report.json` comes with Phase 4.
 
 ## Phase 4: Stage 4 GPU Verification Oracle & Benchmark
 - [ ] **T4.1** Author `csVerifyFrameDiff.hlsl` (CS 5.0) to compute in-VRAM PSNR, 8x8 SSIM, PiP mask exclusion, and top-3 worst-tile error crops between Stage 1 NV12 and Electron BGRA8 shared textures.

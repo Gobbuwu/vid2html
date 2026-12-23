@@ -1,0 +1,160 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseCommand } from '../../src/cli.js';
+import { compile } from '../../src/compile.js';
+import { decodePng, encodePng } from '../../src/ingest/png.js';
+import { parseSceneIR } from '../../src/ir/schema.js';
+import { assetsOf, RUNTIME_FILE, writeBundle } from '../../src/synthesis/bundle.js';
+import { contactSheet, shotPicture, spread } from '../../src/synthesis/sheet.js';
+import { synthesize } from '../../src/synthesis/synthesize.js';
+import { sampleIR } from './scene-sample.js';
+
+let dir: string;
+beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vid2html-test-')); });
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+function writeAssets(root: string): void {
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true });
+  for (const asset of assetsOf(sampleIR())) fs.writeFileSync(path.join(root, asset), asset);
+}
+const list = (root: string): string[] => fs.readdirSync(root, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).sort();
+const BUNDLE = ['assets', 'assets/icon-0001.webp', 'assets/inset-0001.webp', 'assets/keyframe-0001.webp', 'assets/keyframe-0002.webp', 'index.html', 'scene-ir.json', 'seek-runtime.js'];
+
+describe('writeBundle', () => {
+  it('writes the four parts, and replaces an earlier bundle', async () => {
+    writeAssets(dir);
+    const out = path.join(dir, 'out');
+    const { html } = await synthesize(sampleIR());
+    writeBundle(out, { html, ir: sampleIR(), assetRoot: dir });
+    fs.writeFileSync(path.join(out, 'assets', 'icon-0099.webp'), 'old');
+    writeBundle(out, { html, ir: sampleIR(), assetRoot: dir });
+    expect(list(out)).toEqual(BUNDLE);
+    expect(fs.readFileSync(path.join(out, 'index.html'), 'utf8')).toBe(html);
+    expect(fs.readFileSync(path.join(out, 'seek-runtime.js'))).toEqual(fs.readFileSync(RUNTIME_FILE));
+    expect(parseSceneIR(fs.readFileSync(path.join(out, 'scene-ir.json'), 'utf8'))).toEqual(sampleIR());
+  });
+
+  it.each(['<script>alert(1)</script>', '<img src="data:image/webp;base64,AAAA">', '<p onclick="x()">a</p>', '<img src="assets/other.webp" alt="">'])('writes nothing if the page has %s', (html) => {
+    writeAssets(dir);
+    const out = path.join(dir, 'out');
+    expect(() => writeBundle(out, { html, ir: sampleIR(), assetRoot: dir })).toThrow();
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  it('writes nothing if a picture is missing, or into a folder with other files', () => {
+    const out = path.join(dir, 'out');
+    expect(() => writeBundle(out, { html: '<p>', ir: sampleIR(), assetRoot: dir })).toThrow(/is missing/);
+    writeAssets(dir);
+    fs.mkdirSync(out);
+    fs.writeFileSync(path.join(out, 'index.html'), 'mine');
+    expect(() => writeBundle(out, { html: '<p>', ir: sampleIR(), assetRoot: dir })).toThrow(/other files/);
+    expect(fs.readFileSync(path.join(out, 'index.html'), 'utf8')).toBe('mine');
+  });
+});
+
+describe('compile', () => {
+  let server: http.Server | undefined;
+  afterEach(() => { server?.closeAllConnections(); server?.close(); server = undefined; });
+
+  /** The results of Stages 1 and 2, as a run leaves them. */
+  async function finishedStages(input: string, out: string): Promise<void> {
+    const work = `${out}.work`;
+    writeAssets(work);
+    fs.mkdirSync(path.join(work, 'keyframes'));
+    fs.writeFileSync(path.join(work, 'keyframes', '0001.png'), await encodePng(Buffer.alloc(4 * 4 * 3, 7), 4, 4));
+    const keyframes = sampleIR().keyframes.map(({ time, shot }) => ({ file: 'keyframes/0001.png', time, shot }));
+    fs.writeFileSync(path.join(work, 'telemetry.json'), JSON.stringify({ source: { input }, keyframes }));
+    fs.writeFileSync(path.join(work, 'scene-ir.json'), JSON.stringify(sampleIR()));
+  }
+
+  it('goes on from finished stages, asks the model over HTTP, and writes the bundle', async () => {
+    const input = path.join(dir, 'talk.mp4');
+    fs.writeFileSync(input, 'video');
+    const out = path.join(dir, 'out');
+    await finishedStages(input, out);
+    const bodies: any[] = [];
+    server = http.createServer((req, res) => {
+      let text = '';
+      req.on('data', (c) => { text += c; }).on('end', () => {
+        if (req.url === '/v1/models') return void res.end('{"data":[{"id":"mock"}]}');
+        bodies.push(JSON.parse(text));
+        const live = bodies.at(-1).messages[0].content.includes('filmed with a camera');
+        const content = live ? '<p>A desk.</p>' : bodies.length === 2 ? '<p>x</p><script>alert(1)</script>' : '<main data-lines="1"></main>';
+        res.end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }));
+      });
+    });
+    await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+    const log: string[] = [];
+    const { shots } = await compile(input, { outDir: out, vlm: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }, log: (m) => log.push(m) });
+    expect(shots.map((s) => [s.by, s.refused.length])).toEqual([['model', 0], ['model', 1], ['model', 0]]);
+    expect(log.join('\n')).toMatch(/done in an earlier run[\s\S]*model mock[\s\S]*answer refused: HTML rejected: <script> element/);
+    expect(bodies[0].messages[1].content[0].image_url.url).toMatch(/^data:image\/png;base64,/);
+    expect(list(out)).toEqual(BUNDLE);
+    const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+    expect(html).toContain('<p>A desk.</p>');
+    expect(html).not.toMatch(/alert\(1\)<\/script>|base64/);
+    expect(fs.readdirSync(path.join(`${out}.work`, 'answers'))).toHaveLength(4);
+  });
+
+  it('says how to go on if the model server is off', async () => {
+    const input = path.join(dir, 'talk.mp4');
+    fs.writeFileSync(input, 'video');
+    const out = path.join(dir, 'out');
+    await finishedStages(input, out);
+    await expect(compile(input, { outDir: out, vlm: { url: 'http://127.0.0.1:9/v1' } })).rejects.toThrow(/run the same command again/);
+    expect(fs.existsSync(out)).toBe(false);
+    expect((await compile(input, { outDir: out, vlm: null })).shots.every((s) => s.by === 'template')).toBe(true);
+    expect(list(out)).toEqual(BUNDLE);
+  });
+
+  it('does not use the results of another video, or start while a local model fills the graphics memory', async () => {
+    const out = path.join(dir, 'out');
+    await finishedStages('other.mp4', out);
+    server = http.createServer((_, res) => res.end('{"data":[{"id":"mock"}]}'));
+    await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    await expect(compile(path.join(dir, 'missing.mp4'), { outDir: out, vlm: { url } })).rejects.toThrow(/share the graphics memory/);
+    await expect(compile(path.join(dir, 'missing.mp4'), { outDir: out, vlm: null })).rejects.toThrow(/No such video file/);
+  });
+});
+
+describe('the command line', () => {
+  it('reads the options', () => {
+    expect(parseCommand(['compile', 'a.mp4', '--out', 'x'])).toEqual({ input: 'a.mp4', outDir: 'x', vlm: { url: 'http://127.0.0.1:8080/v1' } });
+    expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--vlm-url', 'http://192.168.1.5:8080/v1', '--vlm-model', 'm'])?.vlm).toEqual({ url: 'http://192.168.1.5:8080/v1', model: 'm' });
+    expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--no-vlm'])?.vlm).toBeNull();
+    expect(parseCommand(['--help'])).toBeNull();
+  });
+
+  it.each([[[]], [['compile', '--out', 'x']], [['compile', 'a.mp4']], [['render', 'a.mp4', '--out', 'x']], [['compile', 'a.mp4', 'b.mp4', '--out', 'x']], [['compile', 'a.mp4', '--out', 'x', '--fast']], [['compile', 'a.mp4', '--out', 'x', '--no-vlm', '--vlm-model', 'm']]])('refuses %j', (args) => {
+    expect(() => parseCommand(args)).toThrow();
+  });
+});
+
+describe('the pictures for the model', () => {
+  const picture = (value: number, width = 8, height = 6) => ({ rgb: Buffer.alloc(width * height * 3, value), width, height });
+
+  it('reads back what encodePng() wrote', async () => {
+    const rgb = Buffer.from(Array.from({ length: 16 * 9 * 3 }, (_, i) => (i < 200 ? (i * 7) % 256 : i % 48)));
+    expect(decodePng(await encodePng(rgb, 16, 9))).toEqual({ rgb, width: 16, height: 9 });
+    expect(() => decodePng(Buffer.from('no picture'))).toThrow();
+  });
+
+  it('puts up to four moments in one picture', async () => {
+    const sheet = contactSheet([picture(10), picture(20), picture(30)]);
+    expect([sheet.width, sheet.height]).toEqual([8, 6]);
+    const at = (x: number, y: number) => sheet.rgb[(y * 8 + x) * 3];
+    expect([at(0, 0), at(7, 2), at(3, 5), at(7, 5)]).toEqual([10, 20, 30, 0]);
+    for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(dir, `${i}.png`), await encodePng(picture(i).rgb, 8, 6));
+    const got = await shotPicture([0, 1, 1, 2, 3, 4, 5].map((n, i) => ({ file: `${n}.png`, time: i })), dir);
+    expect(got.images).toHaveLength(1);
+    expect(got.times).toEqual([0, 3, 4, 6]);
+    expect(await shotPicture([], dir)).toEqual({ images: [], times: [] });
+  });
+
+  it('spreads its choice', () => expect(spread([1, 2, 3, 4, 5, 6, 7], 4)).toEqual([1, 3, 5, 7]));
+});

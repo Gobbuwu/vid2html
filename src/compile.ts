@@ -1,0 +1,91 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { runStage1, type Telemetry } from './ingest/stage1.js';
+import { parseSceneIR, type SceneIR } from './ir/schema.js';
+import { runStage2 } from './ir/stage2.js';
+import { assertBundleDir, writeBundle } from './synthesis/bundle.js';
+import { shotPicture } from './synthesis/sheet.js';
+import { synthesize, type Synthesis } from './synthesis/synthesize.js';
+import { VlmClient, VlmError, type VlmOptions } from './synthesis/vlm.js';
+
+export interface CompileOptions {
+  outDir: string;
+  /** Null to compile without a model. */
+  vlm: VlmOptions | null;
+  signal?: AbortSignal;
+  log?: (message: string) => void;
+}
+
+/** Changed after `than`, or `than` does not exist. */
+const isNewer = (file: string, than: string): boolean => {
+  const [a, b] = [file, than].map((f) => fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs);
+  return a !== undefined && (b === undefined || a >= b);
+};
+
+/** What an earlier run left, if it was finished and for the same video. */
+function earlierRun(input: string, workDir: string): { telemetry: Telemetry | null; ir: SceneIR | null } {
+  const telemetryFile = path.join(workDir, 'telemetry.json');
+  const irFile = path.join(workDir, 'scene-ir.json');
+  if (!isNewer(telemetryFile, input)) return { telemetry: null, ir: null };
+  const telemetry = JSON.parse(fs.readFileSync(telemetryFile, 'utf8')) as Telemetry;
+  if (telemetry.source.input !== input) return { telemetry: null, ir: null };
+  if (!isNewer(irFile, telemetryFile)) return { telemetry, ir: null };
+  try {
+    const ir = parseSceneIR(fs.readFileSync(irFile, 'utf8'));
+    return { telemetry, ir: ir.partial ? null : ir };
+  } catch {
+    return { telemetry, ir: null };
+  }
+}
+
+/**
+ * `vid2html compile`: Stages 1 to 3. The results of Stages 1 and 2 go to `<outDir>.work`, beside the bundle, and a
+ * second run with the same video continues from them. The stages follow each other, and each returns its VRAM first.
+ */
+export async function compile(input: string, { outDir, vlm, signal, log = () => {} }: CompileOptions): Promise<Synthesis> {
+  const out = path.resolve(outDir);
+  const workDir = `${out}.work`;
+  assertBundleDir(out);
+  const abort = signal ? { signal } : {};
+  const client = vlm ? new VlmClient(vlm) : null;
+  let { telemetry, ir } = earlierRun(input, workDir);
+
+  if (client && !ir) {
+    // Better now than after minutes of work.
+    const found = await client.probe(signal);
+    if (await client.isThisComputer()) {
+      if (found?.inMemory) throw new VlmError(`A model server is running at ${client.url.href}. It would share the graphics memory with the other stages. Stop it, and start it when this program asks for it.`);
+    } else if (!found) throw new VlmError(`No connection to a model server at ${client.url.href}`);
+  }
+  if (!telemetry) {
+    telemetry = await runStage1(input, workDir, { ...abort, onProgress: (step) => log(`Stage 1: ${step}`) });
+  } else log('Stage 1: done in an earlier run');
+  if (!ir) {
+    log('Stage 2: speech and text');
+    ir = await runStage2(path.join(workDir, 'telemetry.json'), workDir, abort);
+  } else log('Stage 2: done in an earlier run');
+
+  if (client) {
+    try {
+      log(`Stage 3: model ${await client.connect(abort)}`);
+    } catch (error) {
+      if (!(error instanceof VlmError)) throw error;
+      throw new VlmError(`${error.message}\nStages 1 and 2 are done. Start the server and run the same command again to continue, or add --no-vlm. For example: llama-server -m model.gguf --mmproj mmproj.gguf --port 8080`);
+    }
+  } else log('Stage 3: without a model');
+  const answers = path.join(workDir, 'answers');
+  fs.rmSync(answers, { recursive: true, force: true });
+  fs.mkdirSync(answers, { recursive: true });
+  const { keyframes } = telemetry;
+  const result = await synthesize(ir, {
+    ...abort, ...(client ? { vlm: client } : {}),
+    picture: (shot) => shotPicture(keyframes.filter((k) => k.shot === shot.index), workDir),
+    onAnswer: (shot, attempt, answer) => fs.writeFileSync(path.join(answers, `shot-${shot}-${attempt}.txt`), answer),
+    onShot: ({ shot, by, refused }, count) => {
+      for (const why of refused) log(`  answer refused: ${why}`);
+      if (client) log(`Stage 3: shot ${shot + 1} of ${count} by the ${by}`);
+    }
+  });
+  writeBundle(out, { html: result.html, ir, assetRoot: workDir });
+  return result;
+}

@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { compile } from './compile.js';
+import { MAX_TOKENS_PER_MINUTE } from './synthesis/tokens.js';
+import { DEFAULT_VLM_URL } from './synthesis/vlm.js';
+
+const USAGE = `vid2html compile <video file or YouTube link> --out <folder> [options]
+
+  --out <folder>      Gets index.html, seek-runtime.js, scene-ir.json and assets/.
+                      <folder>.work keeps the results of the first stages for the next run.
+  --vlm-url <url>     Local model server with the OpenAI API, on this computer or in the
+                      local network. Default: ${DEFAULT_VLM_URL}
+  --vlm-model <name>  Default: the first model that the server lists.
+  --no-vlm            Compile without a model. The text is the same; the elements are simpler.
+`;
+
+export interface CliCommand { input: string; outDir: string; vlm: { url: string; model?: string } | null }
+
+/** Null if the user asked for help. */
+export function parseCommand(args: string[]): CliCommand | null {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true,
+    options: {
+      out: { type: 'string' }, 'vlm-url': { type: 'string' }, 'vlm-model': { type: 'string' },
+      'no-vlm': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+    }
+  });
+  if (values.help) return null;
+  const [command, input, ...more] = positionals;
+  if (command !== 'compile') throw new Error(command === undefined ? 'The command is missing' : `Unknown command: ${command}`);
+  if (input === undefined || more.length > 0) throw new Error('compile takes one video');
+  if (!values.out) throw new Error('--out is missing');
+  if (values['no-vlm'] && (values['vlm-url'] !== undefined || values['vlm-model'] !== undefined)) throw new Error('--no-vlm goes without the other --vlm options');
+  const model = values['vlm-model'];
+  return { input, outDir: values.out, vlm: values['no-vlm'] ? null : { url: values['vlm-url'] ?? DEFAULT_VLM_URL, ...(model === undefined ? {} : { model }) } };
+}
+
+export async function main(args: string[]): Promise<number> {
+  let command: CliCommand | null;
+  try {
+    command = parseCommand(args);
+  } catch (error) {
+    console.error(`${(error as Error).message}\n\n${USAGE}`);
+    return 2;
+  }
+  if (!command) {
+    console.log(USAGE);
+    return 0;
+  }
+  const stop = new AbortController();
+  process.once('SIGINT', () => stop.abort(new Error('Stopped')));
+  const started = Date.now();
+  try {
+    const { tokens, tokensPerMinute, shots } = await compile(command.input, { ...command, signal: stop.signal, log: (m) => console.error(m) });
+    const byModel = shots.filter((s) => s.by === 'model').length;
+    console.log(`${path.join(command.outDir, 'index.html')}: about ${tokens} tokens, ${tokensPerMinute} per minute of video; ${byModel} of ${shots.length} shots by the model; ${Math.round((Date.now() - started) / 1000)} s`);
+    if (tokensPerMinute > MAX_TOKENS_PER_MINUTE) console.error(`Warning: the limit is ${MAX_TOKENS_PER_MINUTE} tokens per minute`);
+    return 0;
+  } catch (error) {
+    console.error(`Error: ${(error as Error).message}`);
+    return 1;
+  }
+}
+
+const started = process.argv[1];
+if (started !== undefined && fs.realpathSync(started) === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

@@ -1,5 +1,5 @@
 import { promisify } from 'node:util';
-import { crc32, deflate } from 'node:zlib';
+import { crc32, deflate, inflateSync } from 'node:zlib';
 
 const compress = promisify(deflate);
 
@@ -48,4 +48,31 @@ export async function encodePng(rgb: Buffer, width: number, height: number): Pro
     chunk('IDAT', await compress(raw, { level: 6 })),
     chunk('IEND', Buffer.alloc(0))
   ]);
+}
+
+/** Reads the files of encodePng(): 8-bit RGB, not interlaced, with the filters none, left and up. */
+export function decodePng(file: Buffer): { rgb: Buffer; width: number; height: number } {
+  if (file.length < 33 || file.toString('latin1', 1, 4) !== 'PNG' || file.readUInt32BE(24) !== 0x08020000) throw new Error('not a PNG file of Stage 1');
+  const width = file.readUInt32BE(16);
+  const height = file.readUInt32BE(20);
+  const data: Buffer[] = [];
+  for (let at = 8; at + 12 <= file.length;) {
+    const length = file.readUInt32BE(at);
+    if (file.toString('latin1', at + 4, at + 8) === 'IDAT') data.push(file.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  const stride = width * 3;
+  const raw = inflateSync(Buffer.concat(data), { maxOutputLength: (stride + 1) * height });
+  if (raw.length !== (stride + 1) * height) throw new Error('the PNG file is cut off');
+  const rgb = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const from = y * (stride + 1);
+    const row = y * stride;
+    const filter = raw[from]!;
+    if (filter > 2) throw new Error(`PNG filter ${filter} is not one of encodePng()`);
+    raw.copy(rgb, row, from + 1, from + 1 + stride);
+    if (filter === 1) for (let i = 3; i < stride; i++) rgb[row + i] = rgb[row + i]! + rgb[row + i - 3]!;
+    else if (filter === 2 && y > 0) for (let i = 0; i < stride; i++) rgb[row + i] = rgb[row + i]! + rgb[row + i - stride]!;
+  }
+  return { rgb, width, height };
 }

@@ -10,6 +10,9 @@
   "os": [
     "win32"
   ],
+  "bin": {
+    "vid2html": "dist/cli.js"
+  },
   "workspaces": [
     "vendor/seek2mp4"
   ],

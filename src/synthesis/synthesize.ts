@@ -1,0 +1,76 @@
+import type { SceneIR } from '../ir/schema.js';
+import { defaultTemplate, fillTemplate, FragmentError } from './fragment.js';
+import { pageHtml, sectionHtml, videoTitle } from './page.js';
+import { projectScenes, type ShotContent } from './project.js';
+import { buildPrompt, buildRetry, type PromptPictures } from './prompts.js';
+import { estimateTokens } from './tokens.js';
+import { HtmlValidationError } from './validator.js';
+import type { Vlm } from './vlm.js';
+
+export interface ShotReport {
+  shot: number;
+  /** Who chose the elements: the model, or the template of the compiler. */
+  by: 'model' | 'template';
+  /** Why answers of the model were refused. */
+  refused: string[];
+}
+
+export interface SynthesizeOptions {
+  /** Without a model, every shot gets the default template. */
+  vlm?: Vlm;
+  /** What the model sees of a shot. */
+  picture?: (shot: ShotContent) => Promise<PromptPictures>;
+  signal?: AbortSignal;
+  onShot?: (report: ShotReport, count: number) => void;
+  /** Every answer as it came, for finding mistakes. */
+  onAnswer?: (shot: number, attempt: number, answer: string) => void;
+}
+
+export interface Synthesis {
+  html: string;
+  shots: ShotReport[];
+  /** An estimate; see tokens.ts. */
+  tokens: number;
+  tokensPerMinute: number;
+}
+
+const ATTEMPTS = 2;
+
+/** Stage 3: `index.html` from the description of the scenes. */
+export async function synthesize(ir: SceneIR, { vlm, picture, signal, onShot, onAnswer }: SynthesizeOptions = {}): Promise<Synthesis> {
+  if (ir.partial) throw new Error('scene-ir.json is from a test that read only some keyframes; it cannot become a bundle');
+  const shots = projectScenes(ir);
+  const options = { referenced: new Set(shots.flatMap((s) => s.again)) };
+  const reports: ShotReport[] = [];
+  const sections: string[] = [];
+  for (const shot of shots) {
+    signal?.throwIfAborted();
+    const report: ShotReport = { shot: shot.index, by: 'template', refused: [] };
+    let content: string | null = null;
+    // Nothing on the screen, nothing to arrange.
+    if (vlm && (shot.lines.length > 0 || shot.images.length > 0)) {
+      const prompt = buildPrompt(shot, videoTitle(ir.source), await picture?.(shot));
+      let messages = prompt;
+      for (let attempt = 1; attempt <= ATTEMPTS && content === null; attempt++) {
+        const answer = await vlm.chat(messages, signal ? { signal } : {});
+        onAnswer?.(shot.index, attempt, answer.text);
+        try {
+          if (!answer.complete) throw new FragmentError('it is too long and was cut off');
+          if (answer.text === '') throw new FragmentError('it is empty');
+          content = fillTemplate(answer.text, shot, options);
+          report.by = 'model';
+        } catch (error) {
+          if (!(error instanceof FragmentError) && !(error instanceof HtmlValidationError)) throw error;
+          report.refused.push(error.message);
+          messages = buildRetry(prompt, answer.text, error.message);
+        }
+      }
+    }
+    sections.push(sectionHtml(shot, content ?? fillTemplate(defaultTemplate(shot), shot, options)));
+    reports.push(report);
+    onShot?.(report, shots.length);
+  }
+  const html = pageHtml(ir, sections);
+  const tokens = estimateTokens(html);
+  return { html, shots: reports, tokens, tokensPerMinute: Math.round(tokens / Math.max(1, ir.video.duration / 60)) };
+}
