@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -79,6 +80,36 @@ describe('Stage 1 on a local MP4', () => {
     [160, 400, 160, 200].forEach((v, i) => expect(Math.abs(bars[0]!.regions[0]![i]! - v)).toBeLessThanOrEqual(6));
   });
 
+  it('goes on after a stop with the pictures that are missing, and gives the same', async () => {
+    const files = (d: string): [string, string][] => fs.readdirSync(path.join(d, 'keyframes')).sort().map((f) => [f, createHash('sha256').update(fs.readFileSync(path.join(d, 'keyframes', f))).digest('hex')]);
+    const again = at('stopped');
+    const stop = new AbortController();
+    const stopped = runStage1(at('mixed.mp4'), again, { signal: stop.signal, onProgress: (step) => { if (step === 'keyframes') stop.abort(new Error('Stopped')); } });
+    await expect(stopped).rejects.toThrow('Stopped');
+    expect(fs.existsSync(path.join(again, 'telemetry.json'))).toBe(false);
+    const first = path.join(again, 'keyframes', '0001.png');
+    fs.copyFileSync(path.join(out, 'keyframes', '0001.png'), first);
+    const { mtimeMs } = fs.statSync(first);
+    const steps: string[] = [];
+    expect(await runStage1(at('mixed.mp4'), again, { onProgress: (step) => steps.push(step) })).toEqual(telemetry);
+    expect(steps).toEqual(['keyframes']);
+    expect(files(again)).toEqual(files(out));
+    expect(fs.statSync(first).mtimeMs).toBe(mtimeMs);
+    expect(fs.existsSync(path.join(again, 'telemetry.partial.json'))).toBe(false);
+  });
+
+  it('analyzes again if the video has changed since the stop', async () => {
+    const copy = at('copy.mp4');
+    const again = at('changed');
+    fs.copyFileSync(at('mixed.mp4'), copy);
+    const stop = new AbortController();
+    await expect(runStage1(copy, again, { signal: stop.signal, onProgress: (step) => { if (step === 'keyframes') stop.abort(new Error('Stopped')); } })).rejects.toThrow('Stopped');
+    fs.utimesSync(copy, new Date(), new Date(Date.now() + 5000));
+    const steps: string[] = [];
+    await runStage1(copy, again, { onProgress: (step) => steps.push(step) });
+    expect(steps).toEqual(['analyze', 'keyframes']);
+  });
+
   it('leaves no VRAM in use for Stage 2', () => expect(vram()).toBeLessThan(0.1));
 });
 
@@ -120,6 +151,10 @@ describe('yt-dlp', () => {
       expect(got.audio).not.toBeNull();
       expect(got.audio).not.toBe(got.video);
       expect(fs.statSync(got.audio!).size).toBeGreaterThan(1000);
+      // A run that was stopped after the download does not repeat it.
+      const { mtimeMs } = fs.statSync(got.video);
+      expect(await runYtDlp(url, at('100% dl'))).toEqual(got);
+      expect(fs.statSync(got.video).mtimeMs).toBe(mtimeMs);
       const video = ReferenceVideo.open(got.video);
       try { expect(video.info).toMatchObject({ codec: 'h264', width: 854, height: 480 }); } finally { video.close(); }
       await expect(runYtDlp(url.replace('clip', 'none'), at('dl2'))).rejects.toThrow(/yt-dlp failed: .*404/);

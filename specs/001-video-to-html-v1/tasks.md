@@ -59,3 +59,16 @@
   - 59 of 70 points (84%), against 54 (77%) for the pages of v1.0 without a model; half an answer counts half. Old and new answers were graded side by side without knowing which was which. The tokens of the ten pages went from 27,827 to 29,174 (+4.8%). All limits of the benchmark hold, and the SSIM is the same as before.
   - The gain is 5 points on six questions about ticked boxes and selected shapes. This work began with those questions, so the score on another video may rise less. Two other answers changed by half a point, one up and one down, although their pages did not change in that place: each page was read once, and all clips are from one video.
   - Still missed: diagrams (which box belongs to which heading, colors), what a camera filmed, and state changes between two keyframes, whose times can be off by about 2 seconds.
+
+## Phase 6: v1.2, Long Videos & Boards
+- [x] **T6.1** Scale the time limit of Stage 2 with the length of the video, and let a run that was stopped go on.
+  - `workerLimitMs()` in `src/ir/stage2.ts`: twice the length of the video, at least 60 minutes (it was always 60). A 4.5-hour video gets 9 hours; by the five test videos (9 to 34 s per minute of video) it needs about 80 minutes. `runStage2()` takes another limit as `timeoutMs`.
+  - Stage 2 (`ml_worker/checkpoint.py`) keeps the result of each part of a step in `<out>.work/checkpoint/` until `scene-ir.json` is written. Another video or a change of the worker's code starts from zero. The worker was killed twice on the IBM video, and its files were the same bytes as those of a run without a stop.
+  - Stage 1 writes `telemetry.partial.json` after its analysis, and then only the keyframes that are missing. A finished download is not repeated.
+  - The recognizer now gets the lines of 200 pictures at a time, not of all. In a video with more pictures, a few blurred lines are read differently (8 of 124 documents in an 18-minute video, some better, some worse). The pages of three shorter videos are the same as before.
+  - `merge()` with the text of an 18-minute video copied to 4.6 hours: 25 s; dense code takes some minutes.
+  - Not divided: the analysis of the video (Stage 1) and the speech (Stage 2). If a run is stopped in one of them, that step starts again.
+- [x] **T6.2** Keep a picture of each finished board, instead of the OCR of the handwriting, when a person writes on a board that fills the picture.
+  - `ml_worker/boards.py`, with rules on pixels: strokes that stay in place while the person moves. A board is finished when most of its strokes go away for good, and at the end. `scene-ir.json` has version 3 (`boards` for each shot); Stage 2 repeats itself for an older file.
+  - IBM video (10 minutes, a glass board): two pictures, the complete diagram at 530 s and the curve that was drawn after a part was wiped. The page had 47 lines of text, most of them misread handwriting, and four pictures of which none shows the finished diagram. Now it has the names that were faded in, three words that were read without doubt, and the two pictures.
+  - Limits: this is the only video with a board that was tested. A board in a shot that Stage 1 takes for live action keeps the pictures of that path, and its OCR text.

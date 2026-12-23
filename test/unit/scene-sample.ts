@@ -3,14 +3,14 @@ import type { SceneIR } from '../../src/ir/schema.js';
 /** One live shot, then a screencast in two shots: an editor whose code is edited, and the same editor again. */
 export function sampleIR(): SceneIR {
   return {
-    version: 2,
+    version: 3,
     source: { input: 'C:\\videos\\talk & more.mp4', title: null },
     video: { width: 1920, height: 1080, fps: 30, duration: 60 },
     partial: false,
     shots: [
-      { class: 'live_action', diagram: false, start: 0, end: 10, keyframes: [0, 1], insets: [] },
-      { class: '2d_structured', diagram: false, start: 10, end: 40, keyframes: [2, 3, 4], insets: [{ start: 10, end: 40, box: [1152, 432, 768, 648], asset: 'assets/inset-0001.webp' }] },
-      { class: '2d_structured', diagram: false, start: 40, end: 60, keyframes: [5], insets: [{ start: 40, end: 60, box: [1152, 432, 768, 648], asset: 'assets/inset-0001.webp' }] }
+      { class: 'live_action', diagram: false, start: 0, end: 10, keyframes: [0, 1], insets: [], boards: [] },
+      { class: '2d_structured', diagram: false, start: 10, end: 40, keyframes: [2, 3, 4], insets: [{ start: 10, end: 40, box: [1152, 432, 768, 648], asset: 'assets/inset-0001.webp' }], boards: [] },
+      { class: '2d_structured', diagram: false, start: 40, end: 60, keyframes: [5], insets: [{ start: 40, end: 60, box: [1152, 432, 768, 648], asset: 'assets/inset-0001.webp' }], boards: [] }
     ],
     keyframes: [
       { time: 1, shot: 0, asset: 'assets/keyframe-0001.webp' }, { time: 5, shot: 0, asset: 'assets/keyframe-0002.webp' },

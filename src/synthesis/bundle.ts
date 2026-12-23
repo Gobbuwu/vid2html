@@ -8,7 +8,7 @@ export const RUNTIME_FILE = path.join(PROJECT_ROOT, 'src', 'runtime', 'seek-runt
 
 /** Every picture that scene-ir.json names. */
 export function assetsOf(ir: SceneIR): string[] {
-  return [...new Set([...ir.keyframes, ...ir.elements, ...ir.shots.flatMap((s) => s.insets)].flatMap((o) => (o.asset === null ? [] : [o.asset])))];
+  return [...new Set([...ir.keyframes, ...ir.elements, ...ir.shots.flatMap((s) => [...s.insets, ...s.boards])].flatMap((o) => (o.asset === null ? [] : [o.asset])))];
 }
 
 function writeWhole(file: string, data: string | Buffer): void {

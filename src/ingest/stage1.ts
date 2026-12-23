@@ -85,94 +85,135 @@ function regionsOf(frames: FrameStats[], i: number, regions: Region[]): Telemetr
   return regions.slice(0, MAX_REGIONS).map((r) => [r.x, r.y, r.width, r.height, speed(r.flowX), speed(r.flowY)]);
 }
 
-/** Writes through a second name, so that a file with the final name is always complete. */
+/** `telemetry.partial.json`: the finished analysis, while the keyframes are still being written. */
+interface Analysis {
+  /** The video file that was analyzed. */
+  size: number;
+  mtimeMs: number;
+  /** The exact time of each file in `keyframes/`; telemetry.json rounds them, which can give the frame before. */
+  files: { file: string; time: number }[];
+  telemetry: Telemetry;
+}
+
+/** The analysis of a run that was stopped, if it was of the same video. */
+function readPartial(file: string, input: string): Analysis | null {
+  try {
+    const partial = JSON.parse(fs.readFileSync(file, 'utf8')) as Analysis;
+    const { source } = partial.telemetry;
+    const { size, mtimeMs } = fs.statSync(source.video);
+    if (source.input !== input || size !== partial.size || mtimeMs !== partial.mtimeMs) return null;
+    if (source.audio !== null && !fs.existsSync(source.audio)) return null;
+    return partial;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes through a second name, so that a file with the final name is always complete, even after a crash of the computer. */
 function writeWhole(file: string, data: string | Buffer): void {
-  fs.writeFileSync(`${file}.tmp`, data);
+  fs.writeFileSync(`${file}.tmp`, data, { flush: true });
   fs.renameSync(`${file}.tmp`, file);
+}
+
+/** Everything but the pictures of the keyframes. */
+async function analyze(video: ReferenceVideo, source: Telemetry['source'], signal?: AbortSignal): Promise<Analysis> {
+  const { size, mtimeMs } = fs.statSync(source.video);
+  const { frames, insetFinder } = await video.analyze(signal);
+  const { grid } = video;
+  const { codec, width, height, fps, adapterLuid } = video.info;
+  const shots = gateScenes(frames, video.info.duration);
+  const insets = insetFinder.find(shots);
+  const keyframes: TelemetryKeyframe[] = [];
+  const files: Analysis['files'] = [];
+  for (const { repeats, ...pick } of pickKeyframes(frames, shots, insets)) {
+    const time = frames[pick.frame]!.time;
+    if (repeats === undefined) files.push({ file: `keyframes/${String(files.length + 1).padStart(4, '0')}.png`, time });
+    keyframes.push({ file: repeats === undefined ? files.at(-1)!.file : keyframes[repeats]!.file, time: round(time, 4), ...pick });
+  }
+  const telemetry: Telemetry = {
+    version: 1,
+    source,
+    video: { codec, width, height, fps: round(fps, 3), duration: round(shots.at(-1)?.endTime ?? 0, 4), frameCount: frames.length },
+    gpu: { adapterLuid },
+    grid,
+    shots: shots.map((s, i) => ({
+      class: s.class,
+      liveScore: round(s.liveScore, 3),
+      start: round(s.startTime, 4), end: round(s.endTime, 4), firstFrame: s.first, endFrame: s.end,
+      features: {
+        persistence: round(s.features.persistence, 4), flowEntropy: round(s.features.flowEntropy, 4), soft: round(s.features.soft, 4),
+        sharpness: round(s.features.sharpness, 4), flatness: round(s.features.flatness, 4)
+      },
+      // The first frame's changes belong to the cut.
+      dirty: boundingBox(frames.slice(s.first + 1, s.end).flatMap((f) => screenRegions(f, insets, grid))),
+      insets: insets.list(s.startTime, s.endTime).map((v) => ({ ...v, start: round(v.start, 4), end: round(v.end, 4) })),
+      keyframes: keyframes.flatMap((k, n) => (k.shot === i ? [n] : []))
+    })),
+    keyframes,
+    frames: {
+      time: frames.map((f) => round(f.time, 4)),
+      l1: frames.map((f) => round(f.l1, 3)),
+      changed: frames.map((f) => round(f.changed, 4)),
+      static: frames.map((f) => round(f.static, 4)),
+      flowEntropy: frames.map((f) => round(f.entropy, 3))
+    },
+    motion: shots.filter((s) => s.class === '2d_structured').flatMap((s) =>
+      frames.slice(s.first, s.end).flatMap((f, i) => {
+        const regions = screenRegions(f, insets, grid);
+        return regions.length > 0 ? [{ frame: s.first + i, regions: regionsOf(frames, s.first + i, regions) }] : [];
+      }))
+  };
+  return { size, mtimeMs, files, telemetry };
 }
 
 /**
  * Stage 1: decodes the video on the GPU, splits it into shots, sends each to the 2D or the live-action
  * path, and writes `telemetry.json` and `keyframes/*.png` to `outDir`. All VRAM is free when it returns.
+ * A run that was stopped after the analysis goes on with the keyframes that are missing.
  */
 export async function runStage1(input: string, outDir: string, { signal, onProgress }: Stage1Options = {}): Promise<Telemetry> {
   fs.mkdirSync(outDir, { recursive: true });
   const telemetryFile = path.join(outDir, 'telemetry.json');
   const keyframeDir = path.join(outDir, 'keyframes');
+  const partialFile = path.join(outDir, 'telemetry.partial.json');
   fs.rmSync(telemetryFile, { force: true }); // telemetry.json exists only for a finished run
-  const source: Telemetry['source'] = { input, title: null, video: path.resolve(input), audio: path.resolve(input) };
-  if (/^[a-z][a-z\d+.-]+:\/\//i.test(input)) {
-    onProgress?.('download');
-    const got = await downloadYouTube(input, path.join(path.resolve(outDir), 'source'), signal ? { signal } : {});
-    Object.assign(source, { title: got.title, video: got.video, audio: got.audio });
-  } else if (!fs.statSync(source.video, { throwIfNoEntry: false })?.isFile()) throw new Error(`No such video file: ${source.video}`);
-
-  const video = ReferenceVideo.open(source.video);
-  let telemetry: Telemetry;
+  let partial = readPartial(partialFile, input);
+  let video: ReferenceVideo;
+  if (partial) video = ReferenceVideo.open(partial.telemetry.source.video);
+  else {
+    fs.rmSync(partialFile, { force: true });
+    const source: Telemetry['source'] = { input, title: null, video: path.resolve(input), audio: path.resolve(input) };
+    if (/^[a-z][a-z\d+.-]+:\/\//i.test(input)) {
+      onProgress?.('download');
+      const got = await downloadYouTube(input, path.join(path.resolve(outDir), 'source'), signal ? { signal } : {});
+      Object.assign(source, { title: got.title, video: got.video, audio: got.audio });
+    } else if (!fs.statSync(source.video, { throwIfNoEntry: false })?.isFile()) throw new Error(`No such video file: ${source.video}`);
+    video = ReferenceVideo.open(source.video);
+    try {
+      onProgress?.('analyze');
+      partial = await analyze(video, source, signal);
+      if (fs.existsSync(keyframeDir)) for (const f of fs.readdirSync(keyframeDir)) if (/^\d+\.png(\.tmp)?$/.test(f)) fs.rmSync(path.join(keyframeDir, f)); // an earlier run
+      writeWhole(partialFile, `${JSON.stringify(partial)}\n`);
+    } catch (error) {
+      video.close();
+      throw error;
+    }
+  }
+  const { telemetry, files } = partial;
   try {
-    onProgress?.('analyze');
-    const { frames, insetFinder } = await video.analyze(signal);
-    const { grid } = video;
-    const { codec, width, height, fps, adapterLuid } = video.info;
-    const shots = gateScenes(frames, video.info.duration);
-    const insets = insetFinder.find(shots);
-    const picks = pickKeyframes(frames, shots, insets);
-
     onProgress?.('keyframes');
     fs.mkdirSync(keyframeDir, { recursive: true });
-    for (const f of fs.readdirSync(keyframeDir)) if (/^\d+\.png(\.tmp)?$/.test(f)) fs.rmSync(path.join(keyframeDir, f)); // an earlier run
-    const keyframes: TelemetryKeyframe[] = [];
-    let files = 0;
-    for (const { repeats, ...pick } of picks) {
+    for (const { file, time } of files) {
       signal?.throwIfAborted();
-      const time = frames[pick.frame]!.time;
-      if (repeats !== undefined) {
-        keyframes.push({ file: keyframes[repeats]!.file, time: round(time, 4), ...pick });
-        continue;
-      }
+      if (fs.existsSync(path.join(outDir, file))) continue;
       const image = await video.readFrame(time);
       if (Math.abs(image.time - time) > 0.001) throw new Error(`Seeking to the frame at ${time} s gave the one at ${image.time} s`);
-      const file = `${String(++files).padStart(4, '0')}.png`;
-      writeWhole(path.join(keyframeDir, file), await encodePng(image.rgb, image.width, image.height));
-      keyframes.push({ file: `keyframes/${file}`, time: round(time, 4), ...pick });
+      writeWhole(path.join(outDir, file), await encodePng(image.rgb, image.width, image.height));
     }
-
-    telemetry = {
-      version: 1,
-      source,
-      video: { codec, width, height, fps: round(fps, 3), duration: round(shots.at(-1)?.endTime ?? 0, 4), frameCount: frames.length },
-      gpu: { adapterLuid },
-      grid,
-      shots: shots.map((s, i) => ({
-        class: s.class,
-        liveScore: round(s.liveScore, 3),
-        start: round(s.startTime, 4), end: round(s.endTime, 4), firstFrame: s.first, endFrame: s.end,
-        features: {
-          persistence: round(s.features.persistence, 4), flowEntropy: round(s.features.flowEntropy, 4), soft: round(s.features.soft, 4),
-          sharpness: round(s.features.sharpness, 4), flatness: round(s.features.flatness, 4)
-        },
-        // The first frame's changes belong to the cut.
-        dirty: boundingBox(frames.slice(s.first + 1, s.end).flatMap((f) => screenRegions(f, insets, grid))),
-        insets: insets.list(s.startTime, s.endTime).map((v) => ({ ...v, start: round(v.start, 4), end: round(v.end, 4) })),
-        keyframes: keyframes.flatMap((k, n) => (k.shot === i ? [n] : []))
-      })),
-      keyframes,
-      frames: {
-        time: frames.map((f) => round(f.time, 4)),
-        l1: frames.map((f) => round(f.l1, 3)),
-        changed: frames.map((f) => round(f.changed, 4)),
-        static: frames.map((f) => round(f.static, 4)),
-        flowEntropy: frames.map((f) => round(f.entropy, 3))
-      },
-      motion: shots.filter((s) => s.class === '2d_structured').flatMap((s) =>
-        frames.slice(s.first, s.end).flatMap((f, i) => {
-          const regions = screenRegions(f, insets, grid);
-          return regions.length > 0 ? [{ frame: s.first + i, regions: regionsOf(frames, s.first + i, regions) }] : [];
-        }))
-    };
   } finally {
     video.close();
   }
   writeWhole(telemetryFile, `${JSON.stringify(telemetry)}\n`);
+  fs.rmSync(partialFile);
   return telemetry;
 }

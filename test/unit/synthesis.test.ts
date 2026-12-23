@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { parseSceneIR, type SceneIR } from '../../src/ir/schema.js';
+import { assetsOf } from '../../src/synthesis/bundle.js';
 import { fillTemplate } from '../../src/synthesis/fragment.js';
 import { projectScenes } from '../../src/synthesis/project.js';
 import { buildPrompt } from '../../src/synthesis/prompts.js';
@@ -269,6 +270,28 @@ describe('ticked boxes and selected items', () => {
   });
 });
 
+describe('a board that someone writes on', () => {
+  const withBoards = (): SceneIR => {
+    const ir = sampleIR();
+    ir.shots[1]!.insets[0]!.asset = null;
+    ir.shots[1]!.boards = [{ start: 10, end: 25, keyframe: 3, asset: 'assets/board-0001.webp' }, { start: 25, end: 40, keyframe: 4, asset: 'assets/board-0002.webp' }];
+    return ir;
+  };
+
+  it('is on the page as one picture for each time it was finished, with its time', async () => {
+    const { html } = await synthesize(withBoards(), { vlm: null });
+    const images = [...new JSDOM(html).window.document.querySelectorAll('section:nth-of-type(2) img')];
+    expect(images.map((i) => [i.getAttribute('src'), i.getAttribute('data-t-start'), i.getAttribute('data-t-end')])).toEqual([['assets/board-0001.webp', null, '25'], ['assets/board-0002.webp', '25', null]]);
+    expect(images.every((i) => /board/.test(i.getAttribute('alt')!))).toBe(true);
+    expect(assetsOf(withBoards())).toEqual(expect.arrayContaining(['assets/board-0001.webp', 'assets/board-0002.webp']));
+  });
+
+  it('is explained at the top of the page, only if there is one', async () => {
+    expect((await synthesize(withBoards(), { vlm: null })).html).toMatch(/finished board shows/);
+    expect((await synthesize(sampleIR(), { vlm: null })).html).not.toMatch(/finished board/);
+  });
+});
+
 describe('the shots for the model', () => {
   it('are live action and diagrams that have something to arrange', () => {
     const ir = sampleIR();
@@ -315,7 +338,7 @@ function longIR(): SceneIR {
   return {
     ...sampleIR(),
     video: { width: 1920, height: 1080, fps: 30, duration: minutes * 60 },
-    shots: [{ class: '2d_structured', start: 0, end: minutes * 60, keyframes: keyframes.map((_, i) => i), insets: [] }],
+    shots: [{ class: '2d_structured', start: 0, end: minutes * 60, keyframes: keyframes.map((_, i) => i), insets: [], boards: [] }],
     keyframes,
     documents: [{
       kind: 'code',

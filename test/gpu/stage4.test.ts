@@ -15,10 +15,10 @@ let video: string;
 
 /** A second of camera pictures, then a dark editor. */
 const ir: SceneIR = {
-  version: 2, source: { input: 'talk.mp4', title: null }, video: { width: W, height: H, fps: 25, duration: 4 }, partial: false,
+  version: 3, source: { input: 'talk.mp4', title: null }, video: { width: W, height: H, fps: 25, duration: 4 }, partial: false,
   shots: [
-    { class: 'live_action', diagram: false, start: 0, end: 1, keyframes: [0], insets: [] },
-    { class: '2d_structured', diagram: false, start: 1, end: 4, keyframes: [1, 2], insets: [] }
+    { class: 'live_action', diagram: false, start: 0, end: 1, keyframes: [0], insets: [], boards: [] },
+    { class: '2d_structured', diagram: false, start: 1, end: 4, keyframes: [1, 2], insets: [], boards: [] }
   ],
   keyframes: [{ time: 0.5, shot: 0, asset: 'assets/keyframe-0001.webp' }, { time: 1.2, shot: 1, asset: null }, { time: 3, shot: 1, asset: null }],
   documents: [{ kind: 'code', lines: [{ text: 'const answer = 42', box: [200, 100, 300, 30] }], views: [{ keyframe: 1, x: 0, y: 0, scale: 1 }] }],

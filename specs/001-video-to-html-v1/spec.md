@@ -12,6 +12,8 @@ vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-lo
 - `all`: every shot, as in v1.0. A server that cannot be reached is an error.
 - `none`, the same as `--no-vlm`: no shot.
 
+`<out>.work` keeps what is finished. If a run is stopped, the same command goes on from there: Stage 1 after its analysis of the video, Stage 2 after each part of a step (speech, text, buttons, states, captions). The time limit of Stage 2 is twice the length of the video, and at least one hour.
+
 ## 2. Output Bundle Structure
 - `index.html`: Pure semantic HTML5 + inline CSS + `<script type="application/ld+json" id="transcript">` + `<script src="./seek-runtime.js"></script>`.
 - `seek-runtime.js`: Static, audited runtime exposing `window.seek(t)` to toggle active scenes/states.
@@ -30,6 +32,7 @@ vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-lo
 - Extract audio track without FFmpeg (`extractMp4AudioTrack()` or `yt-dlp` audio stream) and generate word-level timestamped transcript via local Whisper (`faster-whisper` / `whisper.cpp`).
 - Run local ONNX/TensorRT OCR on adaptive keyframes to extract verbatim text and bounding boxes (zero VLM text hallucination).
 - For `2d_structured` shots, read from the pixels, without a model, what the text does not say: the state of checkboxes (`checked`, `mixed`, `unchecked`), the shape that a drawing program shows as selected (a frame with handles at its corners), and the one item of a list or menu that is highlighted (since v1.1).
+- For `2d_structured` shots in which a person writes on a board that fills the picture, keep one full `.webp` picture of each finished board (before it is wiped, and at the end) instead of the OCR of the handwriting. Clearly printed text, such as a name that is faded in, stays text.
 - For `2d_structured` shots, extract UI widget hierarchy (local OmniParser / lightweight detector) and fit CSS `cubic-bezier()` easing curves from Stage 1 optical flow vectors.
 
 ### FR-3: Hybrid Semantic HTML Synthesis (Stage 3)

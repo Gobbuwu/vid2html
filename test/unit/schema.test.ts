@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { parseSceneIR, type SceneIR } from '../../src/ir/schema.js';
 
 const sample = (): SceneIR => ({
-  version: 2,
+  version: 3,
   source: { input: 'talk.mp4', title: null },
   video: { width: 1920, height: 1080, fps: 30, duration: 20 },
   partial: false,
   shots: [
-    { class: '2d_structured', diagram: false, start: 0, end: 12, keyframes: [0, 1], insets: [{ start: 0, end: 12, box: [1152, 432, 768, 648], asset: 'assets/inset-0001.webp' }] },
-    { class: 'live_action', diagram: false, start: 12, end: 20, keyframes: [2], insets: [] }
+    { class: '2d_structured', diagram: false, start: 0, end: 12, keyframes: [0, 1], insets: [{ start: 0, end: 12, box: [1152, 432, 768, 648], asset: 'assets/inset-0001.webp' }], boards: [] },
+    { class: 'live_action', diagram: false, start: 12, end: 20, keyframes: [2], insets: [], boards: [] }
   ],
   keyframes: [{ time: 1, shot: 0, asset: null }, { time: 6.5, shot: 0, asset: null }, { time: 13, shot: 1, asset: 'assets/keyframe-0001.webp' }],
   documents: [{
@@ -70,6 +70,9 @@ describe('the schema of scene-ir.json', () => {
     ['a view of a keyframe that does not exist', (ir) => { ir.documents[0].views[1].keyframe = 3; }, 'views[1].keyframe'],
     ['views out of order', (ir) => { ir.documents[0].views.reverse(); }, 'views[1]'],
     ['an element on a keyframe that does not exist', (ir) => { ir.elements[0].keyframes = [7]; }, 'elements[0].keyframes[0]'],
+    ['a board on a keyframe of another shot', (ir) => { ir.shots[0].boards = [{ start: 0, end: 12, keyframe: 2, asset: 'assets/board-0001.webp' }]; }, 'boards[0].keyframe'],
+    ['a board without a picture', (ir) => { ir.shots[0].boards = [{ start: 0, end: 12, keyframe: 1, asset: null }]; }, 'boards[0].asset'],
+    ['boards out of order', (ir) => { ir.shots[0].boards = [6, 0].map((start) => ({ start, end: 12, keyframe: 1, asset: 'assets/board-0001.webp' })); }, 'boards[1]'],
     ['an unknown state', (ir) => { ir.states[0].state = 'open'; }, 'states[0].state'],
     ['a state on a keyframe that does not exist', (ir) => { ir.states[0].keyframes = [7]; }, 'states[0].keyframes[0]'],
     ['a state with its keyframes out of order', (ir) => { ir.states[0].keyframes = [1, 0]; }, 'states[0].keyframes'],

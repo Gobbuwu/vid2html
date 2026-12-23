@@ -5,6 +5,7 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { encodePng } from '../../src/ingest/png.js';
 import { runStage1 } from '../../src/ingest/stage1.js';
+import { workerLimitMs } from '../../src/ir/stage2.js';
 import { downloadYouTube, findProgram, readResults, youtubeId, ytDlpArgs } from '../../src/ingest/youtube.js';
 
 /** Undoes the PNG row filters 0 to 2. */
@@ -93,4 +94,10 @@ it('Stage 1 refuses a missing file and other sites before it touches the GPU', a
   } finally {
     fs.rmSync(dir, { recursive: true });
   }
+});
+
+it('the time limit of Stage 2 grows with the video, and is never less than an hour', () => {
+  expect([0, 600, 1800].map(workerLimitMs)).toEqual([3600_000, 3600_000, 3600_000]);
+  expect(workerLimitMs(4.5 * 3600)).toBe(9 * 3600_000);
+  expect(workerLimitMs(24 * 3600)).toBeLessThan(2 ** 32); // the job object takes 32 bits
 });

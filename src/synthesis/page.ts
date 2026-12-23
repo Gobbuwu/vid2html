@@ -12,6 +12,7 @@ const HOW_TO_READ = 'A video as text. Each section is one shot; data-t-start and
   + 'figcaption, alt texts and the text of data-scene="live" are descriptions by a model.';
 
 const HOW_TO_READ_BOXES = ' In class="state", \u2611 is a ticked box, \u2610 an empty one, \u229f a partly ticked one, and ? one that was not recognized.';
+const HOW_TO_READ_BOARDS = ' A picture of a finished board shows everything that was written on it by hand; that text is only in the picture.';
 const BOXES: Partial<Record<ScreenState['state'], string>> = { checked: '\u2611', unchecked: '\u2610', mixed: '\u229f' };
 
 const CSS = 'body{margin:0;font:16px sans-serif}section{display:flow-root;white-space:pre-line;min-height:100vh}pre{white-space:pre}.speech{font-style:italic}img{max-width:100%}';
@@ -81,7 +82,7 @@ export function pageHtml(ir: SceneIR, sections: string[]): string {
   }).replace(/</g, '\\u003c');
   const html = `<!doctype html>
 <html${language === undefined ? '' : ` lang="${language}"`}><head><meta charset="utf-8"><title>${escapeText(title)}</title>
-<meta name="description" content="${escapeAttr(HOW_TO_READ + (ir.states.some((s) => BOXES[s.state]) ? HOW_TO_READ_BOXES : ''))}">
+<meta name="description" content="${escapeAttr(HOW_TO_READ + (ir.states.some((s) => BOXES[s.state]) ? HOW_TO_READ_BOXES : '') + (ir.shots.some((s) => s.boards.length > 0) ? HOW_TO_READ_BOARDS : ''))}">
 <style>${CSS}</style>
 <script type="application/ld+json" id="transcript">${about}</script>
 <script src="./seek-runtime.js"></script></head><body>

@@ -27,6 +27,9 @@ export interface ScreenBlock {
   end: number;
 }
 
+/** The handwriting on it is not read, so the page says what the picture is for. */
+export const BOARD = 'the finished board, written by hand';
+
 export interface ShotImage extends Span { asset: string; alt: string }
 export interface Speech extends Span { text: string }
 
@@ -195,7 +198,7 @@ export function projectScenes(ir: SceneIR): ShotContent[] {
     shot.screen = { keyframe, items };
   });
 
-  // Pictures of live action, the photos on 2D screens, and one picture of a presenter in the corner.
+  // Pictures of live action, finished boards, the photos on 2D screens, and one picture of a presenter in the corner.
   const shown = new Set<string>();
   const add = (shot: number, asset: string | null, alt: string, span: Span): void => {
     if (asset === null || shown.has(asset)) return;
@@ -204,6 +207,7 @@ export function projectScenes(ir: SceneIR): ShotContent[] {
   };
   ir.shots.forEach((s, i) => {
     for (const k of s.keyframes) add(i, ir.keyframes[k]!.asset, '', hull(ir, i, s.keyframes.filter((o) => ir.keyframes[o]!.asset === ir.keyframes[k]!.asset)));
+    for (const { asset, start, end } of s.boards) add(i, asset, BOARD, { start, end });
     for (const inset of s.insets) add(i, inset.asset, 'camera picture in the corner', { start: Math.max(s.start, inset.start), end: Math.min(s.end, inset.end) });
   });
   for (const e of ir.elements) {

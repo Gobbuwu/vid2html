@@ -4,12 +4,16 @@
 
 A short-lived process: the models run one after the other, each is released before the next one loads, and the
 exit of the process returns all of the VRAM. It uses local model files only (see models.py) and no network.
+
+The slow steps leave their results in `checkpoint/` in the output folder until scene-ir.json is written. If the process
+is stopped, the same command goes on from there.
 """
 
 from __future__ import annotations
 
 import argparse
 import gc
+import hashlib
 import json
 import os
 import re
@@ -17,7 +21,7 @@ import sys
 import time
 import warnings
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 # Before the libraries load: nothing may go to the network, and there is no console to draw progress bars on.
@@ -29,9 +33,11 @@ import torch  # noqa: E402  first, because it loads the CUDA DLLs that the other
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
+import boards  # noqa: E402
 import merge  # noqa: E402
 import models  # noqa: E402
 import states  # noqa: E402
+from checkpoint import Checkpoint  # noqa: E402
 from states import share  # noqa: E402
 
 GPU = "cuda"
@@ -143,8 +149,8 @@ def text_models():
     return load_detector, load_recognizer
 
 
-def find_lines(detector, image: np.ndarray) -> list[tuple[merge.Box, np.ndarray, bool]]:
-    """The place and the picture of each line of text, and whether it is only a mark that the detector missed."""
+def find_lines(detector, image: np.ndarray) -> list[tuple[merge.Box, bool]]:
+    """The place of each line of text, and whether it is only a mark that the detector missed."""
     bgr = image[:, :, ::-1]
     quads = detector(np.ascontiguousarray(bgr)).boxes
     out = []
@@ -154,17 +160,23 @@ def find_lines(detector, image: np.ndarray) -> list[tuple[merge.Box, np.ndarray,
         w, h = x1 - x0, y1 - y0
         if w < 3 or h < 6:
             continue
-        crop = bgr[y0:y1, x0:x1]
-        if h > 60 and h > 2.5 * w:
-            crop = np.rot90(crop, -1)  # the label of an axis, read from bottom to top
-        out.append(((x0, y0, w, h), np.ascontiguousarray(crop), False))
-    boxes = [box for box, _, _ in out]
+        out.append(((x0, y0, w, h), False))
+    boxes = [box for box, _ in out]
     for box in boxes:
         for x, y, w, h in marks_beside(image, box):
             if not any(share((x, y, w, h), b) > 0.2 for b in boxes):
                 boxes.append((x, y, w, h))
-                out.append(((x, y, w, h), np.ascontiguousarray(bgr[y:y + h, x:x + w]), True))
+                out.append(((x, y, w, h), True))
     return out
+
+
+def crop_line(image: np.ndarray, box: merge.Box, mark: bool) -> np.ndarray:
+    """What the recognizer gets of a line."""
+    x, y, w, h = box
+    crop = image[y:y + h, x:x + w, ::-1]
+    if not mark and h > 60 and h > 2.5 * w:
+        crop = np.rot90(crop, -1)  # the label of an axis, read from bottom to top
+    return np.ascontiguousarray(crop)
 
 
 def marks_beside(image: np.ndarray, box: merge.Box) -> list[merge.Box]:
@@ -473,7 +485,8 @@ def main() -> None:
     if not torch.cuda.is_available():
         raise SystemExit("no CUDA device: the ML worker needs the NVIDIA GPU")
 
-    telemetry = json.loads(args.telemetry.read_text("utf-8"))
+    source = args.telemetry.read_bytes()
+    telemetry = json.loads(source)
     if telemetry["version"] != 1:
         raise SystemExit(f"telemetry.json has the version {telemetry['version']}, expected 1")
     shots = telemetry["shots"]
@@ -485,9 +498,14 @@ def main() -> None:
     ir_file.unlink(missing_ok=True)  # it exists only for a finished run
     assets = args.out / "assets"
     assets.mkdir(exist_ok=True)
-    for f in assets.iterdir():
-        if re.fullmatch(r"(icon|image|inset|keyframe)-\d+\.webp", f.name):
-            f.unlink()  # an earlier run
+
+    # The same input and the same code give the same results.
+    code_files = [Path(__file__).with_name(f"{name}.py").read_bytes() for name in ("boards", "checkpoint", "merge", "models", "run", "states")]
+    steps = Checkpoint(args.out / "checkpoint", hashlib.sha256(b"\0".join([source, repr((audio, chosen)).encode(), *code_files])).hexdigest())
+
+    for f in list(assets.iterdir()):
+        if re.fullmatch(r"(board|icon|image|inset|keyframe)-\d+\.webp", f.name):
+            f.unlink()  # an earlier run; the pictures come last and take seconds, so they have no checkpoint
     saved: dict[str, int] = {}
 
     def save(image: Image.Image, kind: str) -> str:
@@ -496,7 +514,7 @@ def main() -> None:
         image.save(assets / name, "WEBP", quality=80, method=4)
         return f"assets/{name}"
 
-    log(f"{len(keyframes)} keyframes")
+    log(f"{len(keyframes)} keyframes{', going on from the run before' if steps.resumed else ''}")
     transcript = None
     if audio and has_sound(audio):
         spans = None
@@ -508,7 +526,7 @@ def main() -> None:
                     spans[-1] = (spans[-1][0], end)
                 else:
                     spans.append((start, end))
-        transcript = transcribe(audio, spans)
+        transcript = steps.whole("sound", lambda: transcribe(audio, spans))
         release()
         log(f"sound: {sum(len(s['words']) for s in transcript['segments'])} words, language {transcript['language']}")
     else:
@@ -521,25 +539,66 @@ def main() -> None:
     def hidden_at(k: dict) -> list[merge.Box]:
         return [box_of(i["box"]) for i in shots[k["shot"]]["insets"] if i["start"] <= k["time"] < i["end"]]
 
+    # Boards with a person in front of them. Keyframes that share a file show the same screen, but not the same person.
+    written: list[tuple[int, boards.Span, list[tuple[float, int]]]] = []  # shot, when, and each board: from when, keyframe
+    for shot, info in enumerate(shots):
+        if info["class"] != "2d_structured":
+            continue
+        for span in boards.spans(info["insets"], telemetry["video"]["width"], telemetry["video"]["height"]):
+            views = {k["file"]: n for n, k in reversed(list(enumerate(keyframes))) if k["shot"] == shot and span[0] <= k["time"] < span[1]}
+            order = sorted(views.values())
+            found_boards = boards.finished(len(order), lambda i: np.asarray(picture(keyframes[order[i]]["file"])))
+            if found_boards:
+                written.append((shot, span, [(span[0] if b.first == 0 else keyframes[order[b.first]]["time"], order[b.best]) for b in found_boards]))
+    if written:
+        log(f"boards: {sum(len(b) for *_, b in written)}")
+
+    def is_board(shot: int, time: float) -> bool:
+        return any(s == shot and start <= time < end for s, (start, end), _ in written)
+
     # Text. Keyframes that share a file have the same text.
     load_detector, load_recognizer = text_models()
-    detector = load_detector()
     files = list(dict.fromkeys(k["file"] for k in keyframes))
-    found = {f: find_lines(detector, np.asarray(picture(f))) for f in files}
-    del detector
-    release()
+    loaded: list = []  # the model of the step; it loads with the first picture that has no result yet
+
+    def model_of(load):
+        if not loaded:
+            loaded.append(load())
+        return loaded[0]
+
+    def unload() -> None:
+        loaded.clear()
+        release()
+
+    found = steps.each("lines", files, lambda some: [find_lines(model_of(load_detector), np.asarray(picture(f))) for f in some], 50, log)
+    unload()
     log(f"text: {sum(map(len, found.values()))} places on {len(files)} pictures")
-    recognizer = load_recognizer()
-    texts = iter(read_lines(recognizer, [crop for f in files for _, crop, _ in found[f]]))
-    read = {f: [(box, *next(texts), mark) for box, _, mark in found[f]] for f in files}
+
+    def read_files(some: list[str]) -> list[list[tuple[str, float]]]:
+        crops = []
+        for f in some:
+            image = np.asarray(picture(f))
+            crops += [crop_line(image, box, mark) for box, mark in found[f]]
+        texts = iter(read_lines(model_of(load_recognizer), crops))
+        return [[next(texts) for _ in found[f]] for f in some]
+
+    # Many at a time, because the recognizer sorts them by width.
+    texts = steps.each("text", files, read_files, 200, log)
+    read = {f: [(tuple(box), text, score, mark) for (box, mark), (text, score) in zip(found[f], texts[f])] for f in files}
+    unload()
     log("text: read")
-    del recognizer, found
-    release()
+    del found, texts
+    # The page shows a board as a picture. What the OCR makes of handwriting is no text of the video.
+    on_board: dict[int, list] = {}
+    for shot, (start, end), _ in written:
+        some = [n for n, k in enumerate(keyframes) if k["shot"] == shot and start <= k["time"] < end]
+        for n, keep in zip(some, boards.printed([[(text, score) for _, text, score, _ in read[keyframes[n]["file"]]] for n in some])):
+            on_board[n] = [r for i, r in enumerate(read[keyframes[n]["file"]]) if i in keep]
     frames = []
     for n, k in enumerate(keyframes):
         image = np.asarray(picture(k["file"])).astype(np.int16)
         hidden = hidden_at(k)
-        frames.append(merge.Frame(n, k["time"], text_lines(image, read[k["file"]], hidden), hidden))
+        frames.append(merge.Frame(n, k["time"], text_lines(image, on_board.get(n, read[k["file"]]), hidden), hidden))
     seen = sum(len(p.key) for f in frames for p in f.lines)
     log(f"text: {sum(len(f.lines) for f in frames)} lines, {seen} characters")
     as_read = [list(f.lines) for f in frames]  # merge() joins the pieces of a row
@@ -553,30 +612,29 @@ def main() -> None:
     elements: list[Element] = []
     flat = [(k, f) for k, f in zip(keyframes, frames) if shots[k["shot"]]["class"] == "2d_structured"]
     if flat:
-        detector = torch.jit.load(str(models.ICON_DETECT), map_location=GPU).eval()
-        regions: dict[str, list[merge.Box]] = {}
-        per_frame = []
-        for k, f in flat:
-            image = picture(k["file"])
-            if k["file"] not in regions:
-                regions[k["file"]] = find_regions(detector, image)
-            per_frame.append(elements_of(image, regions[k["file"]], f, code))
-        del detector
-        release()
+        load_icons = lambda: torch.jit.load(str(models.ICON_DETECT), map_location=GPU).eval()
+        flat_files = list(dict.fromkeys(k["file"] for k, _ in flat))
+        found_regions = steps.each("regions", flat_files, lambda some: [find_regions(model_of(load_icons), picture(f)) for f in some], 50, log)
+        unload()
+        regions = {f: [tuple(b) for b in boxes] for f, boxes in found_regions.items()}
+        # A board is one picture; what is drawn on it are no buttons.
+        per_frame = [[] if is_board(k["shot"], k["time"]) else elements_of(picture(k["file"]), regions[k["file"]], f, code) for k, f in flat]
         elements = join_elements(per_frame)
         log(f"elements: {sum(map(len, regions.values()))} regions, {len(elements)} different elements")
 
     # Ticked boxes and selected items, and which shots show diagrams. Keyframes that share a file have the same.
-    def look_at(n: int) -> tuple[list[states.State], int]:
+    def look_at(file: str) -> tuple[list[dict], int]:
+        n = first[file]
         f = frames[n]
         in_code = [(p.x, p.y, p.w, p.h) for p in f.lines if id(p) in code]
         ids = {id(p) for p in as_read[n] if any(share((p.x, p.y, p.w, p.h), b) > 0.6 for b in in_code)}
         image = np.asarray(picture(keyframes[n]["file"]))
-        return states.find_states(image, as_read[n], ids), states.count_shapes(image, as_read[n])
+        return [asdict(s) for s in states.find_states(image, as_read[n], ids)], states.count_shapes(image, as_read[n])
 
     first = {k["file"]: n for n, k in reversed(list(enumerate(keyframes))) if shots[k["shot"]]["class"] == "2d_structured"}
     with ThreadPoolExecutor(6) as pool:  # OpenCV does the work outside of Python's lock
-        looks = dict(zip(first, pool.map(look_at, first.values())))
+        looked = steps.each("states", first, lambda some: list(pool.map(look_at, some)), 60, log)
+    looks = {f: ([states.State(**{**s, "box": tuple(s["box"])}) for s in some], shapes) for f, (some, shapes) in looked.items()}
     found_states = states.join_states([(n, looks[k["file"]][0]) for n, k in enumerate(keyframes) if k["file"] in looks and shots[k["shot"]]["class"] == "2d_structured"])
     log(f"states: {len(found_states)}")
 
@@ -587,13 +645,18 @@ def main() -> None:
 
     crops = [e for e in elements if e.crop]
     if crops:
-        model, tokenizer = caption_model()
-        for e, label in zip(crops, caption(model, tokenizer, [e.crop for e in crops])):
+        labels = steps.each("captions", map(str, range(len(crops))), lambda some: caption(*model_of(caption_model), [crops[int(i)].crop for i in some]), 32, log)
+        unload()
+        for e, label in zip(crops, labels.values()):
             e.label = "" if re.search(r"\d,-?\d", label) else label  # it has learned the paths of some SVG icons as captions
             e.asset = save(e.crop, e.kind)
-        del model, tokenizer
-        release()
         log(f"captions: {len(crops)}")
+
+    # Each board when it was finished: until it was wiped, or until the person left.
+    boards_of: dict[int, list[dict]] = {}
+    for shot, (_, end), some in written:
+        for (start, n), after in zip(some, [t for t, _ in some[1:]] + [end]):
+            boards_of.setdefault(shot, []).append({"start": start, "end": after, "keyframe": n, "asset": save(picture(keyframes[n]["file"]), "board")})
 
     # Pictures of live action, one per file, and one of each camera picture inside a 2D shot.
     whole: dict[str, str] = {}
@@ -604,6 +667,8 @@ def main() -> None:
 
     def inset_json(shot: int, inset: dict) -> dict:
         box = box_of(inset["box"])
+        if any(s == shot and start <= inset["start"] and inset["end"] <= end for s, (start, end), _ in written):
+            return {"start": inset["start"], "end": inset["end"], "box": rounded(box), "asset": None}  # the board shows it too
         asset = next((a for b, a in pictures if share(b, box) > 0.8 and share(box, b) > 0.8), None)  # the same presenter again
         at = next((k for k in keyframes if k["shot"] == shot and inset["start"] <= k["time"] < inset["end"]), None)
         if asset is None and at is not None:
@@ -613,7 +678,7 @@ def main() -> None:
 
     video = telemetry["video"]
     ir = {
-        "version": 2,
+        "version": 3,
         "source": {"input": telemetry["source"]["input"], "title": telemetry["source"]["title"]},
         "video": {k: video[k] for k in ("width", "height", "fps", "duration")},
         "partial": bool(args.keyframes),
@@ -621,6 +686,7 @@ def main() -> None:
             "class": s["class"], "diagram": is_diagram(i), "start": s["start"], "end": s["end"],
             "keyframes": [n for n, k in enumerate(keyframes) if k["shot"] == i],
             "insets": [inset_json(i, v) for v in s["insets"]],
+            "boards": boards_of.get(i, []),
         } for i, s in enumerate(shots)],
         "keyframes": [{"time": k["time"], "shot": k["shot"], "asset": whole.get(k["file"]) if shots[k["shot"]]["class"] == "live_action" else None} for k in keyframes],
         "documents": documents,
@@ -634,6 +700,7 @@ def main() -> None:
     part = ir_file.with_name("scene-ir.json.tmp")
     part.write_text(json.dumps(ir, ensure_ascii=False, separators=(",", ":")) + "\n", "utf-8")
     part.replace(ir_file)
+    steps.remove()
     log(f"wrote {ir_file} and {sum(saved.values())} pictures")
 
 

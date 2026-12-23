@@ -27,6 +27,14 @@ const insetSchema = z.strictObject({
   asset: asset.nullable()
 }).refine(inOrder, ORDER);
 
+const boardSchema = z.strictObject({
+  /** From when it is written on until it is wiped, or until the person in front of it leaves. */
+  ...span,
+  /** Index into `keyframes`: the finished board, with as little as possible of it covered. */
+  keyframe: index,
+  asset
+}).refine(inOrder, ORDER);
+
 const shotSchema = z.strictObject({
   class: z.enum(['2d_structured', 'live_action']),
   /** At least half of its keyframes show three or more shapes with a text in them. Always false for live action. */
@@ -35,7 +43,9 @@ const shotSchema = z.strictObject({
   /** Indices into `keyframes`. */
   keyframes: z.array(index),
   /** Camera pictures inside a 2D shot, such as a presenter in the corner. */
-  insets: z.array(insetSchema)
+  insets: z.array(insetSchema),
+  /** Boards that a person writes on by hand, each as the picture of its last state. Their handwriting is not in `documents`. */
+  boards: z.array(boardSchema)
 }).refine(inOrder, ORDER);
 
 const keyframeSchema = z.strictObject({
@@ -140,8 +150,8 @@ const transcriptSchema = z.strictObject({
 });
 
 export const sceneIrSchema = z.strictObject({
-  /** 2 since `states` and `diagram`. A file of version 1 is made again from the keyframes. */
-  version: z.literal(2),
+  /** 2 since `states` and `diagram`, 3 since `boards`. An older file is made again from the keyframes. */
+  version: z.literal(3),
   source: z.strictObject({ input: z.string().min(1), title: z.string().nullable() }),
   video: z.strictObject({ width: z.int().positive(), height: z.int().positive(), fps: z.number().positive(), duration: seconds }),
   /** True if only some keyframes were read, for a test. Such a file must not become a bundle. */
@@ -168,6 +178,10 @@ export const sceneIrSchema = z.strictObject({
     keyframe(k, 'shots', i, 'keyframes', j);
     if (ir.keyframes[k] && ir.keyframes[k].shot !== i) fail('the keyframe belongs to another shot', 'shots', i, 'keyframes', j);
   }));
+  ir.shots.forEach((s, i) => {
+    rising(s.boards.map((b) => b.start), 'board', 'shots', i, 'boards');
+    s.boards.forEach((b, j) => { if (!s.keyframes.includes(b.keyframe)) fail('its shot does not list this keyframe', 'shots', i, 'boards', j, 'keyframe'); });
+  });
   ir.keyframes.forEach((k, i) => { if (!ir.shots[k.shot]?.keyframes.includes(i)) fail('its shot does not list this keyframe', 'keyframes', i, 'shot'); });
   ir.documents.forEach((d, i) => {
     d.views.forEach((v, j) => keyframe(v.keyframe, 'documents', i, 'views', j, 'keyframe'));
