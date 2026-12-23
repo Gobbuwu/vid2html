@@ -12,6 +12,7 @@ import { parseArgs } from 'node:util';
 import { compile } from '../dist/compile.js';
 import { loadAddon, pinnedAdapter } from '../dist/native/addon.js';
 import { validateHtml } from '../dist/synthesis/validator.js';
+import { VlmError } from '../dist/synthesis/vlm.js';
 import { judgeLeak, type LeakVerdict } from '../dist/verify/leak.js';
 import type { BundleReport } from '../dist/verify/report.js';
 import { REJECTED } from '../test/unit/payloads.ts';
@@ -81,30 +82,39 @@ const vlm = values['vlm-url'] ? { url: values['vlm-url'], ...(process.env.VLM_AP
 const gpu = watchGpu();
 const results: VideoResult[] = [];
 const began = performance.now();
+/** Why the model server failed. No more work goes to a server that failed. */
+let serverError: string | null = null;
 for (const video of videos) {
+  if (serverError !== null) break;
   const outDir = path.join(outRoot, path.parse(video).name);
   if (values.fresh) fs.rmSync(`${outDir}.work`, { recursive: true, force: true });
   gpu.take();
   console.log(`\n${video}`);
   const result: Partial<VideoResult> = {};
   try {
-    const { shots, report } = await compile(path.join(folder, video), { outDir, vlm, maxRepairLoops: Number(values['max-repair-loops']), log: (m) => console.log(`  ${m}`) });
+    const { shots, report } = await compile(path.join(folder, video), { outDir, vlm, maxRepairLoops: Number(values['max-repair-loops']), log: (m) => {
+      console.log(`  ${m}`);
+      if (m.startsWith('Stage 4: no more repairs: ')) serverError = m;
+    } });
     Object.assign(result, { report, byModel: shots.filter((s) => s.by === 'model').length, shotCount: shots.length });
     if ('error' in report.stage4) result.error = report.stage4.error;
   } catch (error) {
     result.error = messages(error);
+    if (vlm && error instanceof VlmError) serverError = result.error;
   }
   const me = addon.getProcessStats([process.pid])[0]!;
   results.push({ video, ok: !result.error, ...result, handles: me.handles, vramMiB: me.vramDedicatedMiB + me.vramSharedMiB, peakGpuMiB: gpu.take() });
   if (result.error) console.log(`  FAILED: ${result.error}`);
 }
 gpu.stop();
+const notRun = videos.slice(results.length);
+if (serverError !== null) console.log(`\nStopped, because the model server failed. Not run: ${notRun.join(', ') || 'none'}`);
 
 const reports = results.flatMap((r) => (r.report ? [r.report] : []));
 const checks = reports.flatMap((r) => ('error' in r.stage4 ? [] : [r.stage4]));
 const shots = checks.flatMap((c) => c.shots).filter((s) => s.ssim !== null);
 const loops = checks.flatMap((c) => c.loops);
-const all = results.every((r) => r.ok);
+const all = results.every((r) => r.ok) && notRun.length === 0;
 const max = (values: number[]): number | null => (values.length ? Math.max(...values) : null);
 const min = (values: number[]): number | null => (values.length ? Math.min(...values) : null);
 const leak = (values: number[]): LeakVerdict | null => (values.length >= 6 ? judgeLeak({ iterations: values.map((_, i) => i), values }, 0.5) : null);
@@ -159,7 +169,7 @@ const report = {
     'The F1 compares the page with the text that the OCR read. It says nothing about mistakes of the OCR itself.',
     'Seconds per loop include decoding the video and exclude the answers of the model.'
   ],
-  videos: results
+  serverError, notRun, videos: results
 };
 fs.mkdirSync(path.dirname(path.resolve(values.report)), { recursive: true });
 fs.writeFileSync(values.report, `${JSON.stringify(report, (_, v) => (typeof v === 'number' ? Number(v.toFixed(4)) : v), 2)}\n`);
