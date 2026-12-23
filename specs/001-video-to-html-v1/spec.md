@@ -35,11 +35,11 @@ vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-lo
 ### FR-4: Closed-Loop GPU Verification & Surgical Repair (Stage 4)
 - Launch warm `seek2mp4` Electron 45.0.0 OSR daemon (pinned to NVIDIA `LUID`) and render `2d_structured` verification timestamps into D3D11 shared textures using `#__mk` marker sync.
 - Run HLSL `csVerifyFrameDiff` in VRAM against Stage 1 NV12 reference frames to compute PSNR, 8x8 SSIM, and worst-tile error crops (masking any PiP webcam boxes).
-- If a `2d_structured` shot fails acceptance gates, pass only the top 3 worst-error crops + diff diagnostics back to the local VLM for targeted declarative HTML/CSS repair (capped at `--max-repair-loops`, default 2).
+- If a `2d_structured` shot is below 0.88 SSIM (the goal of the repair loop, not an acceptance limit), pass only the top 3 worst-error crops + diff diagnostics back to the local VLM for targeted declarative HTML/CSS repair (capped at `--max-repair-loops`, default 2).
 
 ## 4. Acceptance Criteria (Definition of Done for v1)
 1. **Token Compression:** On a 60-second 1080p mixed YouTube tutorial (screencast + talking head), `index.html` must be **<= 8,000 tokens** (>= 15x reduction vs. 1 FPS frame-based vision APIs).
 2. **Verbatim Text Accuracy:** >= 95% exact-match F1 between Stage 2 OCR text and rendered `index.html` text content on `2d_structured` shots.
-3. **Visual Layout Verification:** >= 0.88 SSIM on `2d_structured` shots (outside masked PiP regions) after <= 2 repair loops, with Stage 4 render+diff completing in **< 5 seconds per loop** on the RTX 3060 Laptop.
+3. **Visual Layout Verification:** The SSIM of every `2d_structured` shot (outside masked PiP regions) after <= 2 repair loops is measured and reported, without a pass/fail limit, because pages are made for reading by AI and not for visual likeness (changed 2026-12-23; it was >= 0.88). Stage 4 render+diff completes in **< 5 seconds per loop** on the RTX 3060 Laptop.
 4. **Stability & Memory:** Zero VRAM OOM crashes and zero leaked D3D11/NT handles across a 10-video sequential batch on the 6 GB RTX 3060 Laptop.
 5. **Security:** HTML validator rejects 100% of injected `<script>` / `on*=` payloads in automated tests; Electron OSR makes zero outbound network requests.

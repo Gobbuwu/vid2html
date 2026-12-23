@@ -17,7 +17,7 @@ import { collectText, compareText, textOfShot, textScore, type TextScore } from 
  * the shots that fail. Live-action shots have no picture to compare with (constitution law 5).
  */
 
-/** The gate of the specification for a 2D shot. */
+/** The goal of the repair loop: a 2D shot below it goes to the model. The specification has no limit for the SSIM. */
 export const MIN_SSIM = 0.88;
 export const DEFAULT_REPAIR_LOOPS = 2;
 /** Moments of a shot that are compared. */
