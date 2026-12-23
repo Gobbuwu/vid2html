@@ -130,6 +130,13 @@ describe('the command line', () => {
     expect(parseCommand(['--help'])).toBeNull();
   });
 
+  it('takes the API key from an option or from the environment', () => {
+    const args = ['compile', 'a.mp4', '--out', 'x'];
+    expect(parseCommand(args, { VLM_API_KEY: 'env' })?.vlm).toMatchObject({ apiKey: 'env' });
+    expect(parseCommand([...args, '--vlm-api-key', 'option'], { VLM_API_KEY: 'env' })?.vlm).toMatchObject({ apiKey: 'option' });
+    expect(parseCommand([...args, '--no-vlm'], { VLM_API_KEY: 'env' })?.vlm).toBeNull();
+  });
+
   it.each([[[]], [['compile', '--out', 'x']], [['compile', 'a.mp4']], [['render', 'a.mp4', '--out', 'x']], [['compile', 'a.mp4', 'b.mp4', '--out', 'x']], [['compile', 'a.mp4', '--out', 'x', '--fast']], [['compile', 'a.mp4', '--out', 'x', '--no-vlm', '--vlm-model', 'm']]])('refuses %j', (args) => {
     expect(() => parseCommand(args)).toThrow();
   });

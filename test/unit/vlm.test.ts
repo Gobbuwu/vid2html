@@ -53,6 +53,18 @@ describe('VlmClient', () => {
     expect(seen[0]!.body.model).toBe('mine');
   });
 
+  it('sends an API key with each request, and never shows it', async () => {
+    const { url, seen } = await serve(({ path }) => (path === '/v1/models' ? MODELS : { status: 401, body: { error: { message: 'bad key test-key-1' } } }));
+    const client = new VlmClient({ url, apiKey: 'test-key-1' });
+    const error: Error = await client.chat([{ role: 'user', text: 'a' }]).then(() => { throw new Error('no error'); }, (e) => e);
+    expect(seen.map((s) => s.headers.authorization)).toEqual(['Bearer test-key-1', 'Bearer test-key-1']);
+    expect(error.message).toMatch(/401: bad key \*\*\*\. Check the API key/);
+    expect(JSON.stringify(client)).not.toContain('test-key-1');
+    await new VlmClient({ url }).connect();
+    expect(seen.at(-1)!.headers).not.toHaveProperty('authorization');
+    expect(() => new VlmClient({ url, apiKey: 'a\r\nX-Other: b' })).toThrow(/API key/);
+  });
+
   it('says if an answer was cut off', async () => {
     const { url } = await serve(() => answer('<p>', 'length'));
     expect((await new VlmClient({ url, model: 'm' }).chat([])).complete).toBe(false);

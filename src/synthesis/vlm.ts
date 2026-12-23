@@ -33,6 +33,8 @@ export interface VlmOptions {
   url?: string;
   /** Name of the model. Without it, the first one that the server lists. */
   model?: string;
+  /** Sent as `Authorization: Bearer`, for servers that ask for one. It never appears in messages or files. */
+  apiKey?: string;
   /** Limit for one answer. A model that is partly on the CPU takes minutes. */
   timeoutMs?: number;
 }
@@ -76,13 +78,16 @@ export function answerText(content: string): string {
 export class VlmClient implements Vlm {
   readonly url: URL;
   private readonly timeoutMs: number;
+  readonly #apiKey: string | undefined;
   private model: string | undefined;
   /** The checked IP address, so that a name cannot point to another place later. */
   private address: string | undefined;
 
-  constructor({ url = DEFAULT_VLM_URL, model, timeoutMs = 15 * 60_000 }: VlmOptions = {}) {
+  constructor({ url = DEFAULT_VLM_URL, model, apiKey, timeoutMs = 15 * 60_000 }: VlmOptions = {}) {
     this.url = parseVlmUrl(url);
     this.model = model;
+    if (apiKey !== undefined && !/^[\x21-\x7e]+$/.test(apiKey)) throw new VlmError('The API key is empty or has characters that no key has');
+    this.#apiKey = apiKey;
     this.timeoutMs = timeoutMs;
   }
 
@@ -116,7 +121,7 @@ export class VlmClient implements Vlm {
       const req = (this.url.protocol === 'https:' ? https : http).request({
         method, host, port: this.url.port || undefined, path: `${this.url.pathname}${path}`, agent: false,
         ...(this.url.protocol === 'https:' && !isIP(this.url.hostname) ? { servername: this.url.hostname } : {}),
-        headers: { host: this.url.host, accept: 'application/json', ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}) },
+        headers: { host: this.url.host, accept: 'application/json', ...(this.#apiKey === undefined ? {} : { authorization: `Bearer ${this.#apiKey}` }), ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}) },
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout
       }, (res) => {
         const chunks: Buffer[] = [];
@@ -141,7 +146,9 @@ export class VlmClient implements Vlm {
     try { json = JSON.parse(text); } catch {}
     if (status !== 200) {
       const why = typeof json?.error === 'string' ? json.error : json?.error?.message;
-      throw new VlmError(`The model server answered ${status}${typeof why === 'string' ? `: ${why.slice(0, 300)}` : ''}`, status);
+      const reason = typeof why === 'string' ? `: ${(this.#apiKey === undefined ? why : why.replaceAll(this.#apiKey, '***')).slice(0, 300)}` : '';
+      const hint = status === 401 || status === 403 ? '. Check the API key (--vlm-api-key or VLM_API_KEY)' : '';
+      throw new VlmError(`The model server answered ${status}${reason}${hint}`, status);
     }
     if (json === null || typeof json !== 'object') throw new VlmError('The model server sent something else than JSON');
     return json;
@@ -161,6 +168,7 @@ export class VlmClient implements Vlm {
       };
     } catch (error) {
       if (!(error instanceof VlmError)) throw error;
+      if (error.status === 401 || error.status === 403) throw error;
       if (error.status !== undefined) return { models: [], inMemory: true };
       // A wrong address is an error of the user; a server that is off is not.
       await this.resolve();

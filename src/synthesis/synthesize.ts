@@ -18,6 +18,8 @@ export interface ShotReport {
 export interface SynthesizeOptions {
   /** Without a model, every shot gets the default template. */
   vlm?: Vlm;
+  /** Ask the model about these shots only, for a test. The others get the default template. */
+  only?: ReadonlySet<number>;
   /** What the model sees of a shot. */
   picture?: (shot: ShotContent) => Promise<PromptPictures>;
   signal?: AbortSignal;
@@ -37,7 +39,7 @@ export interface Synthesis {
 const ATTEMPTS = 2;
 
 /** Stage 3: `index.html` from the description of the scenes. */
-export async function synthesize(ir: SceneIR, { vlm, picture, signal, onShot, onAnswer }: SynthesizeOptions = {}): Promise<Synthesis> {
+export async function synthesize(ir: SceneIR, { vlm, only, picture, signal, onShot, onAnswer }: SynthesizeOptions = {}): Promise<Synthesis> {
   if (ir.partial) throw new Error('scene-ir.json is from a test that read only some keyframes; it cannot become a bundle');
   const shots = projectScenes(ir);
   const options = { referenced: new Set(shots.flatMap((s) => s.again)) };
@@ -48,7 +50,7 @@ export async function synthesize(ir: SceneIR, { vlm, picture, signal, onShot, on
     const report: ShotReport = { shot: shot.index, by: 'template', refused: [] };
     let content: string | null = null;
     // Nothing on the screen, nothing to arrange.
-    if (vlm && (shot.lines.length > 0 || shot.images.length > 0)) {
+    if (vlm && (only?.has(shot.index) ?? true) && (shot.lines.length > 0 || shot.images.length > 0)) {
       const prompt = buildPrompt(shot, videoTitle(ir.source), await picture?.(shot));
       let messages = prompt;
       for (let attempt = 1; attempt <= ATTEMPTS && content === null; attempt++) {

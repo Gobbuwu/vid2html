@@ -14,17 +14,19 @@ const USAGE = `vid2html compile <video file or YouTube link> --out <folder> [opt
   --vlm-url <url>     Local model server with the OpenAI API, on this computer or in the
                       local network. Default: ${DEFAULT_VLM_URL}
   --vlm-model <name>  Default: the first model that the server lists.
+  --vlm-api-key <key> For a server that asks for one. The environment variable VLM_API_KEY does the
+                      same and keeps the key out of the history of the shell.
   --no-vlm            Compile without a model. The text is the same; the elements are simpler.
 `;
 
-export interface CliCommand { input: string; outDir: string; vlm: { url: string; model?: string } | null }
+export interface CliCommand { input: string; outDir: string; vlm: { url: string; model?: string; apiKey?: string } | null }
 
 /** Null if the user asked for help. */
-export function parseCommand(args: string[]): CliCommand | null {
+export function parseCommand(args: string[], env: NodeJS.ProcessEnv = process.env): CliCommand | null {
   const { values, positionals } = parseArgs({
     args, allowPositionals: true,
     options: {
-      out: { type: 'string' }, 'vlm-url': { type: 'string' }, 'vlm-model': { type: 'string' },
+      out: { type: 'string' }, 'vlm-url': { type: 'string' }, 'vlm-model': { type: 'string' }, 'vlm-api-key': { type: 'string' },
       'no-vlm': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
@@ -33,9 +35,10 @@ export function parseCommand(args: string[]): CliCommand | null {
   if (command !== 'compile') throw new Error(command === undefined ? 'The command is missing' : `Unknown command: ${command}`);
   if (input === undefined || more.length > 0) throw new Error('compile takes one video');
   if (!values.out) throw new Error('--out is missing');
-  if (values['no-vlm'] && (values['vlm-url'] !== undefined || values['vlm-model'] !== undefined)) throw new Error('--no-vlm goes without the other --vlm options');
+  if (values['no-vlm'] && (values['vlm-url'] !== undefined || values['vlm-model'] !== undefined || values['vlm-api-key'] !== undefined)) throw new Error('--no-vlm goes without the other --vlm options');
   const model = values['vlm-model'];
-  return { input, outDir: values.out, vlm: values['no-vlm'] ? null : { url: values['vlm-url'] ?? DEFAULT_VLM_URL, ...(model === undefined ? {} : { model }) } };
+  const apiKey = values['vlm-api-key'] ?? (env['VLM_API_KEY'] || undefined);
+  return { input, outDir: values.out, vlm: values['no-vlm'] ? null : { url: values['vlm-url'] ?? DEFAULT_VLM_URL, ...(model === undefined ? {} : { model }), ...(apiKey === undefined ? {} : { apiKey }) } };
 }
 
 export async function main(args: string[]): Promise<number> {
