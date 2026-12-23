@@ -1,0 +1,224 @@
+import type { FrameStats } from './tiles.js';
+
+/** Where Stage 3 sends a shot: semantic DOM, or a compact timeline block with keyframes. */
+export type SceneClass = '2d_structured' | 'live_action';
+
+/** What the decision is based on. Shares are of the picture, 0..1. */
+export interface ShotFeatures {
+  /** Static-pixel persistence: median share of pixels that kept their value for half a second. */
+  persistence: number;
+  /** Flow entropy of the moving parts: 0 when neighbors move alike (scrolling), higher for bodies and hands. */
+  flowEntropy: number;
+  /** Share of soft luma steps, the texture that lenses and sensors leave everywhere. */
+  soft: number;
+  /** Hard luma steps among all steps: text and UI edges are 1 pixel wide, camera edges are not. */
+  sharpness: number;
+  /** Share of pixels equal to their neighbors: panels and page backgrounds. */
+  flatness: number;
+}
+
+export interface Shot {
+  /** Frame range [first, end) and times in seconds; `endTime` is the start of the next shot. */
+  first: number;
+  end: number;
+  startTime: number;
+  endTime: number;
+  class: SceneClass;
+  /** 0 = certainly 2D, 1 = certainly live action; the class changes at 0.5. */
+  liveScore: number;
+  features: ShotFeatures;
+}
+
+export type KeyframeReason = 'settled' | 'interval' | 'final' | 'representative';
+
+export interface KeyframePick {
+  frame: number;
+  shot: number;
+  reason: KeyframeReason;
+}
+
+const median = (v: number[]): number => {
+  if (v.length === 0) return 0;
+  return [...v].sort((a, b) => a - b)[v.length >> 1]!;
+};
+const mean = (v: number[]): number => (v.length === 0 ? 0 : v.reduce((a, b) => a + b, 0) / v.length);
+/** 0 up to `from`, 1 from `to`, linear between. */
+const ramp = (x: number, from: number, to: number): number => Math.min(1, Math.max(0, (x - from) / (to - from)));
+
+/** Mean luma step between the thumbnails of two frames. */
+function thumbnailDelta(a: FrameStats, b: FrameStats): number {
+  let sum = 0;
+  for (let i = 0; i < a.thumbnail.length; i++) sum += Math.abs(a.thumbnail[i]! - b.thumbnail[i]!);
+  return sum / a.thumbnail.length;
+}
+
+/** Seconds per frame, from the time stamps: some containers name no frame rate. */
+export function frameInterval(frames: FrameStats[]): number {
+  return median(frames.slice(1).map((f, i) => f.time - frames[i]!.time)) || 1 / 30;
+}
+
+/** Shortest shot in seconds. Flashes and quick wipes stay inside their neighbor. */
+const MIN_SHOT = 0.5;
+
+/**
+ * Frames that start a new shot. A cut replaces much of the picture at once and stands out from the
+ * frames around it; a fast pan or scroll also changes much, but keeps doing so.
+ */
+export function findCuts(frames: FrameStats[]): number[] {
+  const delta = frames.map((f, i) => (i === 0 ? 0 : thumbnailDelta(f, frames[i - 1]!)));
+  const minGap = Math.max(1, Math.round(MIN_SHOT / frameInterval(frames)));
+  const candidates = frames
+    .map((_, i) => i)
+    .filter((i) => {
+      if (i === 0 || frames[i]!.changed < 0.25 || delta[i]! < 4) return false;
+      const around = [...delta.slice(Math.max(1, i - 12), Math.max(1, i - 3)), ...delta.slice(i + 4, i + 13)];
+      return delta[i]! >= 3 * median(around);
+    })
+    .sort((a, b) => delta[b]! - delta[a]!);
+  const cuts: number[] = [];
+  for (const i of candidates) {
+    if (i >= minGap && frames.length - i >= minGap && cuts.every((c) => Math.abs(c - i) >= minGap)) cuts.push(i);
+  }
+  return cuts.sort((a, b) => a - b);
+}
+
+export function measureShot(frames: FrameStats[], first: number, end: number): ShotFeatures {
+  const shot = frames.slice(first, end);
+  // Persistence restarts at a cut and needs half a second to build up. Shorter shots have none.
+  const settled = shot.filter((f) => f.time - shot[0]!.time > 0.55);
+  const inner = shot.slice(1); // the first frame's deltas and flow belong to the cut
+  const moving = inner.reduce((a, f) => a + f.moving, 0);
+  const soft = mean(shot.map((f) => f.soft));
+  const hard = mean(shot.map((f) => f.hard));
+  return {
+    persistence: settled.length > 0 ? median(settled.map((f) => f.static)) : 1 - median(inner.map((f) => f.changed)),
+    flowEntropy: moving > 0 ? inner.reduce((a, f) => a + f.moving * f.entropy, 0) / moving : 0,
+    soft,
+    sharpness: hard / (hard + soft + 1e-3),
+    flatness: mean(shot.map((f) => f.flat))
+  };
+}
+
+/**
+ * 0 (2D) to 1 (live action). Camera texture without hard edges or flat areas is the strongest sign
+ * and enough alone, so that a photograph filling the screen is not rebuilt as DOM. Motion adds to it:
+ * in live footage the picture rarely holds still, and neighboring blocks move differently.
+ */
+export function liveScore(f: ShotFeatures): number {
+  const camera = ramp(f.soft, 0.02, 0.08) * (1 - ramp(f.sharpness, 0.05, 0.13)) * (1 - ramp(f.flatness, 0.64, 0.76));
+  const motion = (1 - ramp(f.persistence, 0.9, 0.98)) * ramp(f.flowEntropy, 0.06, 0.16);
+  return 0.75 * camera + 0.25 * motion;
+}
+
+const classOf = (score: number): SceneClass => (score >= 0.5 ? 'live_action' : '2d_structured');
+
+/** Splits [first, end) where the class changes without a cut, as in a dissolve. */
+function splitByClass(frames: FrameStats[], first: number, end: number): number[] {
+  const interval = frameInterval(frames);
+  const window = Math.round(1 / interval);
+  if (end - first < 3 * window) return [];
+  const labels: SceneClass[] = [];
+  for (let i = first; i + window <= end; i += window) {
+    const score = liveScore(measureShot(frames, i, i + window));
+    const last = labels.at(-1);
+    // Between 0.35 and 0.65 a window is undecided and follows the one before.
+    labels.push(score >= 0.65 ? 'live_action' : score <= 0.35 ? '2d_structured' : (last ?? classOf(score)));
+  }
+  const splits: number[] = [];
+  let runStart = 0;
+  for (let k = 1; k < labels.length; k++) {
+    if (labels[k] === labels[k - 1]) continue;
+    const longEnough = k - runStart >= 2 && labels[k + 1] === labels[k];
+    if (!longEnough) { labels[k] = labels[k - 1]!; continue; }
+    // The transition itself is where the picture changes most.
+    const at = first + k * window;
+    let best = at;
+    for (let i = Math.max(first + 1, at - window); i < Math.min(end - 1, at + window); i++) if (frames[i]!.l1 > frames[best]!.l1) best = i;
+    splits.push(best);
+    runStart = k;
+  }
+  return splits;
+}
+
+/** Cuts the video into shots and classifies each one. `duration` closes the last shot. */
+export function gateScenes(frames: FrameStats[], duration: number): Shot[] {
+  if (frames.length === 0) return [];
+  const cuts = [0, ...findCuts(frames), frames.length];
+  const bounds = new Set(cuts);
+  for (let i = 0; i + 1 < cuts.length; i++) for (const s of splitByClass(frames, cuts[i]!, cuts[i + 1]!)) bounds.add(s);
+  const sorted = [...bounds].sort((a, b) => a - b);
+  const last = frames.at(-1)!.time + frameInterval(frames);
+  return sorted.slice(0, -1).map((first, k) => {
+    const end = sorted[k + 1]!;
+    const features = measureShot(frames, first, end);
+    const score = liveScore(features);
+    return {
+      first, end,
+      startTime: frames[first]!.time,
+      endTime: end < frames.length ? frames[end]!.time : Math.max(duration, last),
+      class: classOf(score), liveScore: score, features
+    };
+  });
+}
+
+/** A frame that changes less than this share of the picture counts as still: a cursor, a caret, a letter. */
+const QUIET = 0.003;
+const SETTLE = 0.3; // seconds without change before the new state counts as settled
+const MIN_GAP = 2; // seconds between keyframes of one 2D shot
+const MAX_GAP = 5; // ... while the picture never settles
+const LIVE_SPAN = 10; // seconds of live action per keyframe
+
+/**
+ * 2D shots get a keyframe for every new state, once it has settled, and one of their last picture,
+ * which holds the finished code or slide. Live shots get their calmest frame, one per 10 seconds.
+ */
+export function pickKeyframes(frames: FrameStats[], shots: Shot[]): KeyframePick[] {
+  return shots.flatMap((s, shot) => (s.class === 'live_action' ? pickLive(frames, s, shot) : pick2d(frames, s, shot)));
+}
+
+function pickLive(frames: FrameStats[], s: Shot, shot: number): KeyframePick[] {
+  const n = Math.max(1, Math.ceil((s.endTime - s.startTime) / LIVE_SPAN));
+  const size = (s.end - s.first) / n;
+  return Array.from({ length: n }, (_, k) => {
+    const from = Math.floor(s.first + size * (k + 0.2));
+    const to = Math.max(from + 1, Math.floor(s.first + size * (k + 0.8)));
+    let frame = from;
+    for (let i = from; i < to; i++) if (frames[i]!.l1 < frames[frame]!.l1) frame = i;
+    return { frame, shot, reason: 'representative' as const };
+  });
+}
+
+function pick2d(frames: FrameStats[], s: Shot, shot: number): KeyframePick[] {
+  const picks: KeyframePick[] = [];
+  const isNew = (i: number): boolean => {
+    const last = picks.at(-1);
+    if (!last) return true;
+    const a = frames[last.frame]!.thumbnail;
+    const b = frames[i]!.thumbnail;
+    let tiles = 0;
+    for (let k = 0; k < a.length; k++) if (Math.abs(a[k]! - b[k]!) >= 2) tiles++;
+    return tiles > Math.max(4, a.length * 0.005); // a moving cursor touches up to 4 tiles
+  };
+  let quietSince = frames[s.first]!.time;
+  let settledAt = -Infinity; // the last time the picture was still
+  for (let i = s.first; i < s.end; i++) {
+    const { time, changed } = frames[i]!;
+    if (i > s.first && changed >= QUIET) quietSince = time;
+    const last = picks.at(-1);
+    const gap = last ? time - frames[last.frame]!.time : Infinity;
+    const settled = time - quietSince >= SETTLE;
+    if (settled) settledAt = time;
+    if (settled && gap >= MIN_GAP) {
+      if (isNew(i)) picks.push({ frame: i, shot, reason: 'settled' });
+    } else if (last ? Math.min(gap, time - settledAt) >= MAX_GAP : time - s.startTime >= MIN_GAP) {
+      if (isNew(i)) picks.push({ frame: i, shot, reason: 'interval' });
+    }
+  }
+  // The last picture before the shot ends, but not one that is already part of a transition.
+  let final = s.end - 1;
+  for (let i = s.end - 1; i > s.first && frames[s.end - 1]!.time - frames[i]!.time < 0.5; i--) {
+    if (frames[i]!.changed < QUIET) { final = i; break; }
+  }
+  if (isNew(final)) picks.push({ frame: final, shot, reason: 'final' });
+  return picks;
+}

@@ -6002,6 +6002,9 @@ static napi_value js_setSegmentTimes(napi_env env, napi_callback_info info) {
 }
 
 #include "osr_host.h"
+#ifdef VID2HTML_SHADERS
+#include "reference_video.h"
+#endif
 
 static void export_fn(napi_env env, napi_value exports, const char* name, napi_callback cb) {
   napi_value fn; p_create_function(env, name, NAPI_AUTO_LENGTH, cb, nullptr, &fn);
@@ -6080,6 +6083,11 @@ extern "C" __declspec(dllexport) napi_value napi_register_module_v1(napi_env env
          { "destroyTextureReader", js_destroyTextureReader }, { "spawnInJob", js_spawnInJob }, { "getJobInfo", js_getJobInfo },
          { "setJobDeadline", js_setJobDeadline }, { "killJob", js_killJob }, { "closeJob", js_closeJob },
          { "getProcessStats", js_getProcessStats } }) export_fn(env, exports, f.first, f.second);
+#ifdef VID2HTML_SHADERS
+  for (const auto& f : std::initializer_list<std::pair<const char*, napi_callback>>{
+         { "openReferenceVideo", js_openReferenceVideo }, { "analyzeReferenceVideo", js_analyzeReferenceVideo },
+         { "readReferenceFrame", js_readReferenceFrame }, { "closeReferenceVideo", js_closeReferenceVideo } }) export_fn(env, exports, f.first, f.second);
+#endif
   return exports;
 }
 

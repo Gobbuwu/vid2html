@@ -6,7 +6,7 @@
     {
       "target_name": "seek2mp4_gpu",
       "sources": ["seek2mp4_gpu.cpp"],
-      "include_dirs": ["build/gen"],
+      "include_dirs": ["build/gen", "../../nv-codec-headers/include"],
       "defines": ["USE_PRECOMPILED_DXBC", "UNICODE", "_UNICODE"],
       "conditions": [
         ["OS=='win'", {

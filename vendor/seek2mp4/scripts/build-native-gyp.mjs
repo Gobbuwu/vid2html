@@ -1,5 +1,6 @@
 // vid2html addition: builds native/seek2mp4_gpu.node with node-gyp + MSVC.
-// 1. fxc.exe (CS 5.0) compiles every kXxxHlsl string of seek2mp4_gpu.cpp in parallel.
+// 1. fxc.exe (CS 5.0) compiles every kXxxHlsl string of seek2mp4_gpu.cpp and every native/shaders/*.hlsl
+//    in parallel.
 // 2. node-gyp compiles native/binding.gyp.
 // 3. The result is copied to native/seek2mp4_gpu.node, where electron/native-acc.cjs loads it.
 // Unlike build-native.mjs this fails (exit 1) when a tool is missing: vid2html has no WebGL fallback.
@@ -29,20 +30,25 @@ function findFxc() {
 async function compileShaders() {
   const fxc = findFxc();
   const cpp = fs.readFileSync(src, 'utf8');
-  const shaders = [...cpp.matchAll(/static const char\* (k\w+)Hlsl = R"HLSL\(([\s\S]*?)\)HLSL";/g)];
+  const shaders = [...cpp.matchAll(/static const char\* (k\w+)Hlsl = R"HLSL\(([\s\S]*?)\)HLSL";/g)].map(([, name, code]) => [name, code]);
   if (shaders.length === 0) throw new Error(`No HLSL shaders found in ${src}`);
+  const dir = path.join(native, 'shaders');
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.hlsl'))) {
+    shaders.push([path.basename(f, '.hlsl'), fs.readFileSync(path.join(dir, f), 'ascii'), '/WX']);
+  }
   fs.mkdirSync(gen, { recursive: true });
-  const headers = await Promise.all(shaders.map(async ([, name, code]) => {
+  const headers = await Promise.all(shaders.map(async ([name, code, ...flags]) => {
     const hlsl = path.join(gen, `${name}.hlsl`);
     const header = path.join(gen, `${name}.h`);
     const unchanged = fs.existsSync(header) && fs.existsSync(hlsl) && fs.readFileSync(hlsl, 'ascii') === code;
     if (unchanged) return fs.readFileSync(header, 'ascii');
     fs.rmSync(header, { force: true });
     fs.writeFileSync(hlsl, code, 'ascii');
-    await run(fxc, ['/nologo', '/T', 'cs_5_0', '/O3', '/Vn', `${name}Dxbc`, '/Fh', header, hlsl]);
+    await run(fxc, ['/nologo', '/T', 'cs_5_0', '/O3', ...flags, '/Vn', `${name}Dxbc`, '/Fh', `${header}.tmp`, hlsl]);
+    fs.renameSync(`${header}.tmp`, header); // an interrupted fxc leaves no half-written header behind
     return fs.readFileSync(header, 'ascii');
   }));
-  fs.writeFileSync(path.join(gen, 'shaders_dxbc.h'), ['#pragma once', ...headers].join('\n'), 'ascii');
+  fs.writeFileSync(path.join(gen, 'shaders_dxbc.h'), ['#pragma once', '#define VID2HTML_SHADERS 1', ...headers].join('\n'), 'ascii');
   console.log(`Compiled ${shaders.length} CS 5.0 shaders with ${fxc}`);
 }
 

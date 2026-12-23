@@ -1,0 +1,51 @@
+import { promisify } from 'node:util';
+import { crc32, deflate } from 'node:zlib';
+
+const compress = promisify(deflate);
+
+function chunk(type: string, data: Buffer): Buffer {
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0);
+  out.write(type, 4, 'latin1');
+  data.copy(out, 8);
+  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+  return out;
+}
+
+/** Lossless RGB24 to PNG. Every row uses the filter (none, left or up) that leaves the smallest bytes. */
+export async function encodePng(rgb: Buffer, width: number, height: number): Promise<Buffer> {
+  const stride = width * 3;
+  if (rgb.length !== stride * height) throw new Error(`expected ${stride * height} bytes of RGB, got ${rgb.length}`);
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * stride;
+    const sums = [0, 0, 0];
+    for (let i = 0; i < stride; i++) {
+      const v = rgb[row + i]!;
+      const left = (v - (i >= 3 ? rgb[row + i - 3]! : 0)) & 255;
+      const up = (v - (y > 0 ? rgb[row + i - stride]! : 0)) & 255;
+      sums[0]! += v < 128 ? v : 256 - v;
+      sums[1]! += left < 128 ? left : 256 - left;
+      sums[2]! += up < 128 ? up : 256 - up;
+    }
+    const filter = sums.indexOf(Math.min(...sums));
+    const out = y * (stride + 1);
+    raw[out] = filter;
+    if (filter === 0) rgb.copy(raw, out + 1, row, row + stride);
+    else {
+      const back = filter === 1 ? 3 : stride;
+      const start = filter === 1 ? 3 : y > 0 ? 0 : stride; // bytes before this have no neighbor
+      for (let i = 0; i < stride; i++) raw[out + 1 + i] = rgb[row + i]! - (i >= start ? rgb[row + i - back]! : 0);
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8 bits, RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', await compress(raw, { level: 6 })),
+    chunk('IEND', Buffer.alloc(0))
+  ]);
+}

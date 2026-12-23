@@ -53,6 +53,24 @@ export interface EngineInfo {
   nvofActive: boolean;
 }
 
+export interface ReferenceVideoInfo {
+  id: number;
+  /** Visible picture, without the padding the codec adds. */
+  width: number;
+  height: number;
+  /** 0 when the container does not say. */
+  fps: number;
+  duration: number;
+  codec: 'h264' | 'hevc' | 'av1' | 'vp9' | 'vp8' | 'other';
+  /** Always true: opening fails when the frames do not come from the GPU's decoder. */
+  hardware: boolean;
+  adapterLuid: string;
+  /** Pixels per tile side; the last column and row may be cut off by the picture edge. */
+  tileSize: number;
+  tilesX: number;
+  tilesY: number;
+}
+
 /** The functions of vendor/seek2mp4/native/seek2mp4_gpu.node that vid2html uses. */
 export interface NativeAddon {
   listAdapters(): AdapterInfo[];
@@ -68,6 +86,13 @@ export interface NativeAddon {
     alphaOverlay: number, rate: number, loop: boolean
   ): Outcome<{ width: number; height: number; duration: number; hardware: boolean; adapterLuid: string }>;
   destroy(engine: number): void;
+
+  openReferenceVideo(file: string): Outcome<ReferenceVideoInfo>;
+  /** `times`: one float64 (seconds) per frame. `tiles`: tilesX * tilesY * 16 bytes per frame, see src/ingest/tiles.ts. */
+  analyzeReferenceVideo(video: number, maxFrames: number): Promise<Outcome<{ frames: number; eof: boolean; times: Buffer; tiles: Buffer }>>;
+  readReferenceFrame(video: number, seconds: number): Promise<Outcome<{ time: number; width: number; height: number; rgb: Buffer }>>;
+  /** `liveReferences` is 0 when the video's D3D11 device, and so all of its VRAM, is gone. */
+  closeReferenceVideo(video: number): Outcome<{ liveReferences: number }>;
 
   createTextureReader(luid?: string): Outcome<{ id: number; adapterLuid: string }>;
   readTextureRegions(reader: number, ntHandle: Buffer, regions: number[]):
