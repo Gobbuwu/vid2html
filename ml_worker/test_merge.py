@@ -2,6 +2,7 @@
 
 import random
 import unittest
+from difflib import SequenceMatcher
 
 from merge import DocLine, Frame, Line, best_reading, find_match, indents, is_code, join_rows, lifetime, merge
 
@@ -147,6 +148,37 @@ class Merge(unittest.TestCase):
         times = [(best_reading(d)[0], lifetime(docs[0], d)) for d in docs[0].lines]
         self.assertEqual([t for t, (_, end) in times if end is None], written(undone))
         self.assertEqual([t for t, v in times if v[1] is not None], ["'project:create',", "'project:read',", "'document:delete',"])
+
+    def test_a_file_that_is_edited_for_long_stays_in_order(self):
+        """Forty times somebody scrolls and changes lines. What is left has to be the last version of the file."""
+        for seed in range(6):
+            rng = random.Random(seed)
+            word = lambda: "".join(rng.choice("abcdefghiklmnoprstuvw") for _ in range(7))
+            source = [t for f in range(5) for t in [f"function {word()}(builder) {{", *(f"  {word()}({word()})" if k % 3 else "  return null" for k in range(12)), "}", ""]]
+            show, at, frames = 22, 0, []
+            for first in range(0, len(source) - show + 10, 10):
+                frames.append(frame(len(frames), screen(source, first, show)))
+            for _ in range(40):
+                at = max(0, min(len(source) - show, at + rng.randrange(-12, 13)))
+                frames.append(frame(len(frames), screen(source, at, show)))
+                i, what = at + rng.randrange(4, show - 6), rng.random()
+                if what < 0.5:
+                    source[i:i] = [f"    {word()}({word()})" for _ in range(rng.randrange(1, 5))]
+                elif what < 0.8:
+                    del source[i:i + rng.randrange(1, 4)]
+                else:
+                    source[i] = f"  {word()} = {word()}()"
+                frames.append(frame(len(frames), screen(source, at, show)))
+            doc = max(merge(frames), key=lambda d: len(d.lines))
+            left = [best_reading(d)[0] for d in doc.lines if lifetime(doc, d)[1] is None]
+            self.assertGreaterEqual(SequenceMatcher(None, left, written(source), False).ratio(), 0.95, f"seed {seed}")
+
+    def test_a_tool_bar_next_to_a_whiteboard_is_listed_once(self):
+        board = [("Code", 500, 150), ("Service Layer", 300, 350), ("Database Integration", 600, 350), ("Source of Truth", 1000, 350), ("Adhoc", 300, 520), ("RBAC", 600, 520), ("ABAC", 1000, 520)]
+        tools = [Line(t, x, y, len(t) * 10, 16) for t, x, y in (("Upgrade", 1728, 20), ("Stroke", 30, 119), ("Background", 30, 177), ("Edges", 30, 422), ("A", 76, 512))]
+        places = [(0, 0, 1), (120, 60, 1), (-60, 90, 0.8), (200, 30, 1.2), (60, 140, 0.7), (150, 10, 1.1)]
+        docs = merge([frame(n, tools, [Line(t, x * s + dx, y * s + dy, len(t) * 16 * s, 30 * s) for t, x, y in board]) for n, (dx, dy, s) in enumerate(places)])
+        self.assertEqual([(d.fixed, sorted(texts(d))) for d in docs], [(False, sorted(t for t, _, _ in board)), (True, sorted(p.text for p in tools))])
 
     def test_typing_keeps_the_last_text(self):
         lines = screen(CODE, 0)
