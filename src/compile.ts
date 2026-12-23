@@ -4,7 +4,7 @@ import { runStage1, type Telemetry } from './ingest/stage1.js';
 import { parseSceneIR, type SceneIR } from './ir/schema.js';
 import { runStage2 } from './ir/stage2.js';
 import { assertBundleDir, writeBundle } from './synthesis/bundle.js';
-import { shotPicture } from './synthesis/sheet.js';
+import { shotPicture } from './synthesis/pictures.js';
 import { synthesize, type Synthesis } from './synthesis/synthesize.js';
 import { VlmClient, VlmError, type VlmOptions } from './synthesis/vlm.js';
 
@@ -79,7 +79,7 @@ export async function compile(input: string, { outDir, vlm, signal, log = () => 
   const { keyframes } = telemetry;
   const result = await synthesize(ir, {
     ...abort, ...(client ? { vlm: client } : {}),
-    picture: (shot) => shotPicture(keyframes.filter((k) => k.shot === shot.index), workDir),
+    picture: (shot) => shotPicture(shot.screen ? [keyframes[shot.screen.keyframe]!] : keyframes.filter((k) => k.shot === shot.index), workDir),
     onAnswer: (shot, attempt, answer) => fs.writeFileSync(path.join(answers, `shot-${shot}-${attempt}.txt`), answer),
     onShot: ({ shot, by, refused }, count) => {
       for (const why of refused) log(`  answer refused: ${why}`);

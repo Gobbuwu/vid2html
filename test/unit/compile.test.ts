@@ -9,7 +9,7 @@ import { compile } from '../../src/compile.js';
 import { decodePng, encodePng } from '../../src/ingest/png.js';
 import { parseSceneIR } from '../../src/ir/schema.js';
 import { assetsOf, RUNTIME_FILE, writeBundle } from '../../src/synthesis/bundle.js';
-import { contactSheet, shotPicture, spread } from '../../src/synthesis/sheet.js';
+import { halve, shotPicture, spread } from '../../src/synthesis/pictures.js';
 import { synthesize } from '../../src/synthesis/synthesize.js';
 import { sampleIR } from './scene-sample.js';
 
@@ -90,14 +90,14 @@ describe('compile', () => {
     await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
     const log: string[] = [];
     const { shots } = await compile(input, { outDir: out, vlm: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }, log: (m) => log.push(m) });
-    expect(shots.map((s) => [s.by, s.refused.length])).toEqual([['model', 0], ['model', 1], ['model', 0]]);
+    expect(shots.map((s) => [s.by, s.refused.length])).toEqual([['model', 0], ['model', 1], ['template', 0]]);
     expect(log.join('\n')).toMatch(/done in an earlier run[\s\S]*model mock[\s\S]*answer refused: HTML rejected: <script> element/);
     expect(bodies[0].messages[1].content[0].image_url.url).toMatch(/^data:image\/png;base64,/);
     expect(list(out)).toEqual(BUNDLE);
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
     expect(html).toContain('<p>A desk.</p>');
     expect(html).not.toMatch(/alert\(1\)<\/script>|base64/);
-    expect(fs.readdirSync(path.join(`${out}.work`, 'answers'))).toHaveLength(4);
+    expect(fs.readdirSync(path.join(`${out}.work`, 'answers'))).toHaveLength(3);
   });
 
   it('says how to go on if the model server is off', async () => {
@@ -151,15 +151,13 @@ describe('the pictures for the model', () => {
     expect(() => decodePng(Buffer.from('no picture'))).toThrow();
   });
 
-  it('puts up to four moments in one picture', async () => {
-    const sheet = contactSheet([picture(10), picture(20), picture(30)]);
-    expect([sheet.width, sheet.height]).toEqual([8, 6]);
-    const at = (x: number, y: number) => sheet.rgb[(y * 8 + x) * 3];
-    expect([at(0, 0), at(7, 2), at(3, 5), at(7, 5)]).toEqual([10, 20, 30, 0]);
+  it('shows up to four moments, each at half the size', async () => {
+    const rgb = Buffer.from([0, 10, 20, 30].flatMap((v) => [v, v, v]));
+    expect(halve({ rgb, width: 2, height: 2 })).toEqual({ rgb: Buffer.from([15, 15, 15]), width: 1, height: 1 });
     for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(dir, `${i}.png`), await encodePng(picture(i).rgb, 8, 6));
     const got = await shotPicture([0, 1, 1, 2, 3, 4, 5].map((n, i) => ({ file: `${n}.png`, time: i })), dir);
-    expect(got.images).toHaveLength(1);
     expect(got.times).toEqual([0, 3, 4, 6]);
+    expect(got.images.map(decodePng)).toEqual([0, 2, 3, 5].map((v) => picture(v, 4, 3)));
     expect(await shotPicture([], dir)).toEqual({ images: [], times: [] });
   });
 

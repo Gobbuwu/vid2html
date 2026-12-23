@@ -12,6 +12,8 @@ import { sampleIR } from './scene-sample.js';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const GOOD_2D = '<nav data-lines="1"></nav><main><pre><code data-lines="2-5"></code></pre><table><tr data-lines="6-7"></tr></table></main>';
+/** The same by the numbers of the first screen, on which the code is one item. */
+const GOOD_SCREEN = '<nav data-lines="1"></nav><main><pre><code data-lines="2"></code></pre></main>';
 const GOOD_LIVE = '<p>A person at a desk.</p><img src="assets/keyframe-0001.webp" alt="A desk">';
 
 /** A model that gives these answers one after the other, and then the last one again. */
@@ -39,6 +41,10 @@ describe('projectScenes', () => {
   it('gives lines the time in which they exist, and documents the time in which they are shown', () => {
     const { lines } = only(sampleIR(), 1);
     expect(lines.map((l) => [l.start, l.end])).toEqual([[10, 20], [10, 30], [10, 20], [20, 30], [10, 30], [30, 40], [30, 40]]);
+  });
+
+  it('describes the moment that shows most, with the code of a file as one item', () => {
+    expect(projectScenes(sampleIR()).map((s) => s.screen)).toEqual([null, { keyframe: 2, items: [[0], [1, 2, 3, 4]] }, { keyframe: 5, items: [[0]] }]);
   });
 
   it('keeps a sentence in the shot in which it begins', () => {
@@ -98,6 +104,24 @@ describe('fillTemplate', () => {
     expect(() => fill(template)).toThrow(message);
   });
 
+  it('names a document once, on the element that has all of it', () => {
+    expect(fill('<section><h2 data-lines="2"></h2><div><pre><code data-lines="3-5"></code></pre></div></section><p data-lines="6,7"></p>'))
+      .toMatch(/^<section data-doc="1"><h2 data-t-end="30">function can\(user\) {<\/h2><div><pre><code data-t-end="30">/);
+    expect(fill('<main><p data-lines="1"></p><pre><code data-lines="2-5"></code></pre></main>'))
+      .toMatch(/^<main><p data-t-end="20" data-doc="0">File Edit View<\/p><pre><code data-t-end="30" data-doc="1">/);
+  });
+
+  it('puts code in <pre><code> even if the model does not', () => {
+    expect(fill('<div data-lines="1-5"></div>')).toContain('<div><p data-t-end="20" data-doc="0">File Edit View</p><pre><code data-t-end="30" data-doc="1">function can');
+    expect(() => fill('<p data-lines="2-5"></p>')).toThrow(/code goes in <pre><code>/);
+  });
+
+  it('refuses the mistakes that a real model made: long headings, and the same screen once for each picture', () => {
+    expect(() => fill('<h3 data-lines="1-5"></h3>')).toThrow(/a heading is one line/);
+    expect(() => fill('<div data-lines="1-7"></div>'.repeat(2))).toThrow(/7 line numbers are used more than once/);
+    expect(fill('<div data-lines="1-7"></div><h1 data-lines="6"></h1>')).not.toContain('<h1');
+  });
+
   it('drops attributes and comments that have no use', () => {
     expect(fill('<!-- x --><h2 class="a" id="b" tabindex="1" data-lines="6"></h2>')).toContain('<h2 data-t-start="30">Role</h2>');
   });
@@ -110,12 +134,15 @@ describe('fillTemplate', () => {
 
 describe('synthesize', () => {
   it('uses the answers of the model', async () => {
-    const vlm = mockVlm(GOOD_LIVE, GOOD_2D, '<pre><code data-lines="1"></code></pre>');
+    const vlm = mockVlm(GOOD_LIVE, GOOD_SCREEN);
     const { html, shots } = await synthesize(sampleIR(), { vlm });
-    expect(shots).toEqual([0, 1, 2].map((shot) => ({ shot, by: 'model', refused: [] })));
+    // The third shot shows one text only, so there is nothing to ask.
+    expect(shots).toEqual([0, 1, 2].map((shot) => ({ shot, by: shot < 2 ? 'model' : 'template', refused: [] })));
+    expect(vlm.asked).toHaveLength(2);
     expect(html).toContain('<section data-scene="live" data-t-start="0" data-t-end="10">\n<p>A person at a desk.</p><img src="assets/keyframe-0001.webp" alt="A desk" data-t-end="5"><img src="assets/keyframe-0002.webp" alt="" data-t-start="5">\n<p class="speech" data-t-start="0.5">Hello there. Now the code.</p>\n</section>');
     expect(html).toContain('<section data-scene="2d" data-t-start="40" data-t-end="60" data-see="0 1">');
-    expect(html).toContain('<table>');
+    expect(html).toContain('<main><pre><code data-t-end="30" data-doc="1">function can(user) {\n<span data-t-end="20">  return');
+    expect(html).toContain('<p data-t-start="30">Role\nRights</p>');
   });
 
   it.each<[string, string, RegExp]>([
@@ -129,12 +156,13 @@ describe('synthesize', () => {
   ])('refuses %s, asks once more, and then does without the model', async (_, bad, reason) => {
     const vlm = mockVlm(bad);
     const { html, shots } = await synthesize(sampleIR(), { vlm });
-    for (const s of shots) {
+    expect(shots[2]!.refused).toEqual([]);
+    for (const s of shots.slice(0, 2)) {
       expect(s.by).toBe('template');
       expect(s.refused).toHaveLength(2);
       expect(s.refused[0]).toMatch(reason);
     }
-    expect(vlm.asked).toHaveLength(6);
+    expect(vlm.asked).toHaveLength(4);
     expect(vlm.asked[1]!.at(-1)!.text).toMatch(reason);
     expect(validateHtml(html, { allowCompilerScripts: true }).ok).toBe(true);
     expect(html).not.toContain('base64');
@@ -143,14 +171,14 @@ describe('synthesize', () => {
   });
 
   it('takes the second answer if that one is good', async () => {
-    const vlm = mockVlm(GOOD_LIVE, `${GOOD_2D}<script>x</script>`, GOOD_2D, '<p data-lines="1"></p>');
+    const vlm = mockVlm(GOOD_LIVE, `${GOOD_SCREEN}<script>x</script>`, GOOD_SCREEN);
     const { shots } = await synthesize(sampleIR(), { vlm });
-    expect(shots.map((s) => [s.by, s.refused.length])).toEqual([['model', 0], ['model', 1], ['model', 0]]);
+    expect(shots.map((s) => [s.by, s.refused.length])).toEqual([['model', 0], ['model', 1], ['template', 0]]);
   });
 
   it('refuses an answer that was cut off', async () => {
     const { shots } = await synthesize(sampleIR(), { vlm: { chat: async () => ({ text: '<p>A desk', complete: false }) } });
-    expect(shots.map((s) => s.refused[0])).toEqual(Array(3).fill('it is too long and was cut off'));
+    expect(shots.map((s) => s.refused[0])).toEqual(['it is too long and was cut off', 'it is too long and was cut off', undefined]);
   });
 
   it('passes on that the server is gone', async () => {
@@ -163,7 +191,7 @@ describe('synthesize', () => {
 
   it.each([['with', true], ['without']])('has all text once, and no positions or word times, %s a model', async (_, model?) => {
     const ir = sampleIR();
-    const { html } = await synthesize(ir, model ? { vlm: mockVlm(GOOD_LIVE, GOOD_2D, '<p data-lines="1"></p>') } : {});
+    const { html } = await synthesize(ir, model ? { vlm: mockVlm(GOOD_LIVE, GOOD_SCREEN) } : {});
     const text = words(new JSDOM(html).window.document.body.textContent!);
     for (const { text: line } of [...ir.documents.flatMap((d) => d.lines), { text: 'Hello there. Now the code.' }, { text: 'It is short.' }, { text: 'Bye.' }]) {
       expect(text.split(words(line)).length - 1, line).toBe(1);
@@ -182,7 +210,7 @@ describe('synthesize', () => {
   });
 
   it('works with seek(): the page shows what the screen showed', async () => {
-    const { html } = await synthesize(sampleIR(), { vlm: mockVlm(GOOD_LIVE, GOOD_2D, '<p data-lines="1"></p>') });
+    const { html } = await synthesize(sampleIR(), { vlm: mockVlm(GOOD_LIVE, GOOD_SCREEN) });
     const { default: fs } = await import('node:fs');
     const dom = new JSDOM(html, { runScripts: 'outside-only' });
     dom.window.eval(fs.readFileSync(new URL('../../src/runtime/seek-runtime.js', import.meta.url), 'utf8'));
@@ -196,17 +224,18 @@ describe('synthesize', () => {
     expect(at(3)).toBe('A person at a desk.');
     expect(at(15)).toBe('File Edit Viewfunction can(user) { return "<script>alert(1)</script>" && user.a < 3 }');
     expect(at(25)).toBe('function can(user) { return user.role === "admin" }');
-    expect(at(35)).toBe('RoleRights');
+    expect(at(35)).toBe('Role Rights');
     expect(at(60)).toBe('export default can');
   });
 });
 
 describe('buildPrompt', () => {
   it('numbers the lines and has no positions', () => {
-    const [system, user] = buildPrompt(only(sampleIR(), 1), 'A talk', { images: [Buffer.from('x')], times: [11, 20] });
+    const [system, user] = buildPrompt(only(sampleIR(), 1), 'A talk', { images: [Buffer.from('x')], times: [11] });
     expect(system!.text).toContain('data-lines');
-    expect(user!.text).toContain('[code]\n2|function can(user) {\n3|  return "<script>');
-    expect(user!.text).toContain('2 moments');
+    expect(user!.text).toContain('[menus, tabs and status bars]\n1|File Edit View\n[code]\n2|4 lines of code: function can(user) {');
+    expect(user!.text).toContain('The picture is from 11 s.');
+    expect(user!.text).not.toContain('Role');
     expect(user!.text).toContain('It is short.');
     expect(user!.text).not.toMatch(/351|0\.82/);
     expect(user!.images).toHaveLength(1);

@@ -30,6 +30,17 @@ export interface ScreenBlock {
 export interface ShotImage extends Span { asset: string; alt: string }
 export interface Speech extends Span { text: string }
 
+/**
+ * One moment of a 2D shot, for the model. Shown several moments at once, a real model wrote the page once for each.
+ * Lines that are not on this screen get the default template.
+ */
+export interface Screen {
+  /** Index into `keyframes`: an early one that shows many different lines of the shot. */
+  keyframe: number;
+  /** What the model can place, each as numbers of `ShotContent.lines`: a line of text, or all the code of a document. */
+  items: number[][];
+}
+
 export interface ShotContent extends Span {
   index: number;
   class: SceneIR['shots'][number]['class'];
@@ -41,6 +52,8 @@ export interface ShotContent extends Span {
   speech: Speech[];
   /** Indices into `keyframes`. */
   keyframes: number[];
+  /** Null if there is no text. */
+  screen: Screen | null;
 }
 
 type View = SceneDocument['views'][number];
@@ -99,14 +112,17 @@ export function splitSpeech(ir: SceneIR): Speech[][] {
 export function projectScenes(ir: SceneIR): ShotContent[] {
   const speech = splitSpeech(ir);
   const shots = ir.shots.map((s, index): ShotContent => ({
-    index, class: s.class, start: s.start, end: s.end, lines: [], blocks: [], again: [], images: [], speech: speech[index]!, keyframes: s.keyframes
+    index, class: s.class, start: s.start, end: s.end, lines: [], blocks: [], again: [], images: [], speech: speech[index]!, keyframes: s.keyframes, screen: null
   }));
+  /** For each shot, the numbers of its lines that each keyframe shows. */
+  const visible = shots.map(() => new Map<number, Set<number>>());
   const shotOf = (view: View): number => ir.keyframes[view.keyframe]!.shot;
 
   ir.documents.forEach((d, doc) => {
     const seenIn = [...new Set(d.views.map(shotOf))];
     const spans = new Map(seenIn.map((s) => [s, hull(ir, s, d.views.filter((v) => shotOf(v) === s).map((v) => v.keyframe))]));
     const byShot = new Map<number, ScreenLine[]>();
+    const sources = new Map<ScreenLine, Line>();
     for (const line of d.lines) {
       const view = d.views.find((v) => shows(ir, v, line)) ?? d.views.find((v) => ir.keyframes[v.keyframe]!.time >= (line.from ?? 0)) ?? d.views[0]!;
       const shot = shotOf(view);
@@ -114,16 +130,41 @@ export function projectScenes(ir: SceneIR): ShotContent[] {
       const start = Math.max(span.start, line.from ?? 0);
       const end = Math.min(span.end, line.to ?? Infinity);
       const list = byShot.get(shot) ?? [];
-      list.push({ text: line.text, indent: line.indent ?? 0, doc, ...(start < end ? { start, end } : span) });
+      const item: ScreenLine = { text: line.text, indent: line.indent ?? 0, doc, ...(start < end ? { start, end } : span) };
+      sources.set(item, line);
+      list.push(item);
       byShot.set(shot, list);
     }
     const introduced = Math.min(...byShot.keys());
     for (const [s, lines] of byShot) {
       const { lines: all, blocks } = shots[s]!;
+      for (const v of d.views) {
+        if (shotOf(v) !== s) continue;
+        const on = visible[s]!.get(v.keyframe) ?? new Set<number>();
+        lines.forEach((l, i) => { if (shows(ir, v, sources.get(l)!)) on.add(all.length + i); });
+        visible[s]!.set(v.keyframe, on);
+      }
       blocks.push({ doc, kind: d.kind, first: all.length, end: all.length + lines.length });
       all.push(...lines);
     }
     for (const s of seenIn) if (s > introduced) shots[s]!.again.push(doc);
+  });
+
+  shots.forEach((shot, s) => {
+    // While a page scrolls, its text can be in two documents for a moment. A text that is there twice counts against the moment.
+    const score = (on: Set<number>): number => 2 * new Set([...on].map((n) => shot.lines[n]!.text)).size - on.size;
+    const moments = [...visible[s]!].filter(([, on]) => on.size > 0).sort((a, b) => a[0] - b[0]);
+    // A line that went away unseen has no end, so later moments collect lines that are gone: take the first good one.
+    const enough = 0.6 * Math.max(...moments.map(([, on]) => score(on)));
+    const best = moments.find(([, on]) => score(on) >= enough);
+    if (!best) return;
+    const [keyframe, on] = best;
+    const items = shot.blocks.flatMap((b) => {
+      const numbers = Array.from({ length: b.end - b.first }, (_, i) => b.first + i);
+      if (b.kind === 'code') return numbers.some((n) => on.has(n)) ? [numbers] : [];
+      return numbers.filter((n) => on.has(n)).map((n) => [n]);
+    });
+    shot.screen = { keyframe, items };
   });
 
   // Pictures of live action, the photos on 2D screens, and one picture of a presenter in the corner.

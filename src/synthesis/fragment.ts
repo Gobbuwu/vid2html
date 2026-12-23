@@ -33,6 +33,8 @@ const SVG_ATTRIBUTES = new Set([
 const ATTRIBUTES = new Set(['data-lines', 'data-t-start', 'data-t-end', 'style', 'alt', 'aria-label', 'colspan', 'rowspan', 'src']);
 /** Elements in which lines of text cannot stand directly. */
 const NO_TEXT = new Set(['table', 'thead', 'tbody', 'tfoot', 'dl', 'img', 'br', 'hr', 'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
+/** Elements in which a <pre> may stand. */
+const CODE_PARENTS = new Set(['div', 'main', 'section', 'article', 'aside', 'header', 'footer', 'figure', 'li', 'td', 'blockquote']);
 /** Elements that get one child for each line. */
 const ITEMS: Record<string, string> = { ul: 'li', ol: 'li', tr: 'td' };
 
@@ -40,6 +42,7 @@ const ITEMS: Record<string, string> = { ul: 'li', ol: 'li', tr: 'td' };
 const MAX_CAPTION = 400;
 const MAX_LIVE_TEXT = 1500;
 const MAX_LABEL = 120;
+const MAX_HEADING_LINES = 3;
 
 const attr = (el: Element, name: string): string | undefined => el.attrs.find((a) => a.name === name)?.value;
 function setAttr(el: Element, name: string, value: string | null): void {
@@ -130,6 +133,8 @@ export function defaultTemplate(shot: ShotContent, open: ReadonlySet<number> = n
 export interface FillOptions {
   /** Documents that later shots refer to; their elements get `data-doc`. */
   referenced: ReadonlySet<number>;
+  /** What the numbers in `data-lines` stand for, if not for the lines of the shot: see `Screen.items`. */
+  items?: readonly number[][];
 }
 
 /**
@@ -137,12 +142,17 @@ export interface FillOptions {
  * FragmentError for everything else that is wrong. Lines and pictures that the template leaves out are added after
  * it, so nothing that was on the screen is lost.
  */
-export function fillTemplate(template: string, shot: ShotContent, { referenced }: FillOptions): string {
+export function fillTemplate(template: string, shot: ShotContent, { referenced, items }: FillOptions): string {
   assertValidHtml(template);
   const root = parseFragment(template);
   const { lines } = shot;
   const live = shot.class === 'live_action';
   const used = new Set<number>();
+  const code = new Set(shot.blocks.flatMap((b) => (b.kind === 'code' ? [b.doc] : [])));
+  let numbering = items;
+  let repeated = 0;
+  /** The document whose lines an element has; null if they are from several, or if no later shot refers to it. */
+  const docOf = new Map<Parent, number | null>();
   const usedImages = new Set<string>();
   let ownText = 0;
 
@@ -158,7 +168,25 @@ export function fillTemplate(template: string, shot: ShotContent, { referenced }
     if (NO_TEXT.has(tag)) throw new FragmentError(`<${tag}> cannot have data-lines; put it on the elements inside, such as <td> or <text>`);
     const fresh = [...new Set(numbers)].filter((n) => !used.has(n));
     el.childNodes = [];
+    repeated += numbers.length - fresh.length;
+    if (/^h[1-6]$/.test(tag) && fresh.length > MAX_HEADING_LINES) throw new FragmentError(`<${tag} data-lines="…"> has ${fresh.length} lines; a heading is one line, and the rest goes in a <p>`);
     if (fresh.length === 0) return;
+    if (!/^(?:pre|code)$/.test(tag) && fresh.length > 1 && fresh.some((n) => code.has(lines[n]!.doc))) {
+      if (!CODE_PARENTS.has(tag)) throw new FragmentError(`code goes in <pre><code>, not in <${tag}>`);
+      // Text beside the code stays text.
+      for (const isCode of [false, true]) {
+        const some = fresh.filter((n) => code.has(lines[n]!.doc) === isCode);
+        if (some.length === 0) continue;
+        const inner = element(isCode ? 'code' : 'p');
+        put(inner, some);
+        if (isCode) {
+          const pre = element('pre');
+          append(pre, inner);
+          append(el, pre);
+        } else append(el, inner);
+      }
+      return;
+    }
     fresh.forEach((n) => used.add(n));
     const mine = fresh.map((n) => lines[n]!);
     const span = { start: Math.min(...mine.map((l) => l.start)), end: Math.max(...mine.map((l) => l.end)) };
@@ -166,7 +194,7 @@ export function fillTemplate(template: string, shot: ShotContent, { referenced }
     setAttr(el, 'data-t-end', null);
     el.attrs.push(...timesOf(span, shot));
     const docs = new Set(mine.map((l) => l.doc));
-    if (docs.size === 1 && referenced.has(mine[0]!.doc)) el.attrs.push({ name: 'data-doc', value: String(mine[0]!.doc) });
+    docOf.set(el, docs.size === 1 && referenced.has(mine[0]!.doc) ? mine[0]!.doc : null);
     if (svg) {
       if (!mine.every((l) => same(l, span))) throw new FragmentError(`<${tag} data-lines="…"> in an <svg> takes one line`);
       append(el, textNode(mine.map((l) => l.text).join(' ')));
@@ -202,7 +230,10 @@ export function fillTemplate(template: string, shot: ShotContent, { referenced }
           const text = node.value.replace(/\s+/g, ' ');
           ownText += text.length;
           append(parent, textNode(text));
-        } else append(parent, ...copied(node.value, 'namespaceURI' in parent && parent.namespaceURI === spec.NS.SVG));
+        } else {
+          docOf.set(parent, null);
+          append(parent, ...copied(node.value, 'namespaceURI' in parent && parent.namespaceURI === spec.NS.SVG));
+        }
         continue;
       }
       const tag = node.tagName;
@@ -234,13 +265,18 @@ export function fillTemplate(template: string, shot: ShotContent, { referenced }
       const numbers = attr(node, 'data-lines');
       setAttr(node, 'data-lines', null);
       const hasOwn = (el: Element): boolean => el.childNodes.some((c) => isElement(c) && (attr(c, 'data-lines') !== undefined || hasOwn(c)));
-      if (numbers !== undefined && !hasOwn(node)) put(node, readNumbers(numbers, lines.length));
+      if (numbers !== undefined && !hasOwn(node)) {
+        const read = readNumbers(numbers, numbering?.length ?? lines.length);
+        put(node, numbering ? read.flatMap((n) => numbering![n]!) : read);
+      }
       else visit(node, inCaption || tag === 'figcaption');
       const isEmpty = node.childNodes.length === 0 && !svg && tag !== 'br' && tag !== 'hr' && tag !== 'td' && tag !== 'th';
       if (!isEmpty) append(parent, node);
     }
   };
   visit(root, false);
+  // A few repeated lines are left out without a word. Many mean that the model wrote the same screen again and again.
+  if (repeated > 5 && repeated > used.size / 4) throw new FragmentError(`${repeated} line numbers are used more than once; write each part of the screen once, not once for each picture`);
   // Markup is what costs tokens here; the text has to be there anyway.
   const markup = serialize(root).length - [...used].reduce((n, i) => n + lines[i]!.text.length + lines[i]!.indent, 0) - ownText;
   const limit = 1500 + 60 * lines.length;
@@ -256,10 +292,23 @@ export function fillTemplate(template: string, shot: ShotContent, { referenced }
 
   const open = new Set([...lines.keys()].filter((n) => !used.has(n)));
   if (open.size > 0) {
+    numbering = undefined;
     const rest = parseFragment(defaultTemplate(shot, open));
     visit(rest, false);
     append(root, ...rest.childNodes);
   }
+  // `data-doc` goes on the outermost element that has lines of one document only, not on each of its parts.
+  const nameDocs = (parent: Parent): { doc: number | null; el: Parent } | null => {
+    if (docOf.has(parent)) return { doc: docOf.get(parent)!, el: parent };
+    const parts = parent.childNodes.flatMap((c) => (isElement(c) ? nameDocs(c) ?? [] : []));
+    if (parts.length <= 1) return parts[0] ?? null;
+    if (parent !== root && parts.every((p) => p.doc === parts[0]!.doc)) return { doc: parts[0]!.doc, el: parent };
+    for (const { doc, el } of parts) if (doc !== null && isElement(el as Node)) setAttr(el as Element, 'data-doc', String(doc));
+    return { doc: null, el: parent };
+  };
+  const whole = nameDocs(root);
+  if (whole && whole.doc !== null) setAttr(whole.el as Element, 'data-doc', String(whole.doc));
+
   for (const image of shot.images) {
     if (usedImages.has(image.asset)) continue;
     const img = element('img');

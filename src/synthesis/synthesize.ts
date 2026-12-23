@@ -49,8 +49,8 @@ export async function synthesize(ir: SceneIR, { vlm, only, picture, signal, onSh
     signal?.throwIfAborted();
     const report: ShotReport = { shot: shot.index, by: 'template', refused: [] };
     let content: string | null = null;
-    // Nothing on the screen, nothing to arrange.
-    if (vlm && (only?.has(shot.index) ?? true) && (shot.lines.length > 0 || shot.images.length > 0)) {
+    // With one text or none on the screen there is nothing to arrange.
+    if (vlm && (only?.has(shot.index) ?? true) && (shot.class === 'live_action' ? shot.images.length > 0 : (shot.screen?.items.length ?? 0) > 1)) {
       const prompt = buildPrompt(shot, videoTitle(ir.source), await picture?.(shot));
       let messages = prompt;
       for (let attempt = 1; attempt <= ATTEMPTS && content === null; attempt++) {
@@ -59,7 +59,7 @@ export async function synthesize(ir: SceneIR, { vlm, only, picture, signal, onSh
         try {
           if (!answer.complete) throw new FragmentError('it is too long and was cut off');
           if (answer.text === '') throw new FragmentError('it is empty');
-          content = fillTemplate(answer.text, shot, options);
+          content = fillTemplate(answer.text, shot, { ...options, ...(shot.screen ? { items: shot.screen.items } : {}) });
           report.by = 'model';
         } catch (error) {
           if (!(error instanceof FragmentError) && !(error instanceof HtmlValidationError)) throw error;
