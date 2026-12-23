@@ -16,9 +16,12 @@
   - Checked on a 24-minute YouTube screencast with a presenter in the corner. `telemetry.json` lists such camera pictures as `insets`, and Stage 3 must keep them out of the DOM. Keyframes of a scrolled page overlap, so Stage 3 has to merge their text. The classifier still needs more kinds of video (T4.3).
 
 ## Phase 2: Stage 2 Local ML Worker & SceneIR
-- [ ] **T2.1** Define strict Zod schema for `scene-ir.json` in `src/ir/schema.ts`.
-- [ ] **T2.2** Build `ml_worker/run.py` (Whisper word-timed ASR + ONNX OCR + OmniParser v2 on `2d_structured` keyframes) with clean process exit for VRAM release.
-- [ ] **T2.3** Implement deterministic `cubic-bezier()` easing regression in `src/ir/easing.ts` from Stage 1 NVOF velocity vectors.
+- [x] **T2.1** Define strict Zod schema for `scene-ir.json` in `src/ir/schema.ts`.
+- [x] **T2.2** Build `ml_worker/run.py` (Whisper word-timed ASR + ONNX OCR + OmniParser v2 on `2d_structured` keyframes) with clean process exit for VRAM release.
+  - Install: Python 3.11 in `ml_worker/.venv`, `pip install --no-deps -r ml_worker/requirements.txt`, then `python ml_worker/models.py` (about 3 GB, checked by hash). `runStage2()` in `src/ir/stage2.ts` runs the worker.
+  - Text of scrolled pages is merged into `documents`: each line once, with the keyframes as views of it. Dry run on 10 of the 300 keyframes of a YouTube screencast: 2.6x fewer characters, 64 s, up to 2.7 GB of VRAM in use at the steps that the log measures, all of it free after the exit. The whole video has not been run yet.
+  - The icon captions are guesses of the model and are sometimes wrong. The text of `documents` is what Stage 3 should rely on.
+- [x] **T2.3** Implement deterministic `cubic-bezier()` easing regression in `src/ir/easing.ts` from Stage 1 NVOF velocity vectors.
 
 ## Phase 3: Stage 3 Hybrid HTML Synthesis
 - [ ] **T3.1** Implement OpenAI-compatible VLM client (`src/synthesis/vlm.ts`) supporting both local `127.0.0.1` and LAN RX 9060 XT `llama-server`.
