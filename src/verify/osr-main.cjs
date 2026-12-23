@@ -25,6 +25,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: 
 
 let win = null;
 let reader = null;
+let diff = null; // the video that pages are compared with
 let bundleRoot = null;
 let loadCount = 0;
 let markerValue = 0;
@@ -125,10 +126,16 @@ function createWindow() {
   });
 }
 
-/** Resolves with the pixels of `regions` in the first painted frame that shows marker `value`. */
-function frameWithMarker(value, regions) {
-  const wanted = [0, cfg.height, MARKER_WIDTH, 1, ...regions.flat()];
-  return new Promise((resolve, reject) => {
+const unwrap = (result) => {
+  if (!result.ok) throw new Error(result.error);
+  return result;
+};
+
+/** Seeks the page. Resolves with what `read(handle, marker)` returns for the first frame for which it is not null. */
+async function seek(t, read) {
+  markerValue = (markerValue % 0xffffff) + 1;
+  const value = markerValue;
+  const frame = new Promise((resolve, reject) => {
     let poke = null;
     const finish = (settle, arg) => {
       clearInterval(poke);
@@ -140,22 +147,43 @@ function frameWithMarker(value, regions) {
     poke = setInterval(() => win.webContents.invalidate(), 100);
     onPaint = (err, handle) => {
       if (err) return finish(reject, err);
-      const shot = addon.readTextureRegions(reader.id, handle, wanted);
-      if (!shot.ok) return finish(reject, new Error(`shared texture: ${shot.error}`));
-      const [marker, ...pixels] = shot.regions;
-      const [r, g, b] = shot.format === 'bgra' ? [marker[2], marker[1], marker[0]] : marker;
-      if ((r | (g << 8) | (b << 16)) !== value) return;
-      finish(resolve, {
-        textureWidth: shot.textureWidth,
-        textureHeight: shot.textureHeight,
-        regions: pixels.map((p) => ({ format: shot.format, pixels: p.toString('base64') }))
-      });
+      const found = read(handle, value); // what it throws comes back as `err`
+      if (found) finish(resolve, found);
     };
   });
+  const applied = win.webContents.executeJavaScript(`(() => {
+    const at = window.seek(${JSON.stringify(Number(t))});
+    document.getElementById('__mk').style.background = 'rgb(${value & 255},${(value >> 8) & 255},${value >> 16})';
+    return at;
+  })()`);
+  const [at, found] = await Promise.all([applied, frame]);
+  return { t: at, ...found };
+}
+
+/** The pixels of `regions`. */
+const readRegions = (regions) => (handle, value) => {
+  const shot = addon.readTextureRegions(reader.id, handle, [0, cfg.height, MARKER_WIDTH, 1, ...regions.flat()]);
+  if (!shot.ok) throw new Error(`shared texture: ${shot.error}`);
+  const [marker, ...pixels] = shot.regions;
+  const [r, g, b] = shot.format === 'bgra' ? [marker[2], marker[1], marker[0]] : marker;
+  if ((r | (g << 8) | (b << 16)) !== value) return null;
+  return {
+    textureWidth: shot.textureWidth,
+    textureHeight: shot.textureHeight,
+    regions: pixels.map((p) => ({ format: shot.format, pixels: p.toString('base64') }))
+  };
+};
+
+function closeVideo() {
+  if (!diff) return;
+  const { id } = diff;
+  diff = null;
+  const { liveReferences } = unwrap(addon.closeFrameDiff(id));
+  if (liveReferences > 0) throw new Error(`${liveReferences} references keep the D3D11 device of the comparison alive`);
 }
 
 const commands = {
-  async load({ dir }) {
+  async load({ dir, css }) {
     bundleRoot = fs.realpathSync(dir);
     blocked = [];
     cspReports = [];
@@ -173,24 +201,41 @@ const commands = {
       document.documentElement.appendChild(m);
       return { seek: typeof window.seek, title: document.title };
     })()`);
+    if (css) await wc.insertCSS(css);
     if (state.seek !== 'function') throw new Error('the page has no window.seek(t); is seek-runtime.js included?');
     return { title: state.title };
   },
 
-  async seek({ t, regions = [] }) {
-    markerValue = (markerValue % 0xffffff) + 1;
-    const value = markerValue;
-    const frame = frameWithMarker(value, regions);
-    const applied = win.webContents.executeJavaScript(`(() => {
-      const at = window.seek(${JSON.stringify(Number(t))});
-      document.getElementById('__mk').style.background = 'rgb(${value & 255},${(value >> 8) & 255},${value >> 16})';
-      return at;
-    })()`);
-    const [at, shot] = await Promise.all([applied, frame]);
-    return { t: at, ...shot };
+  seek: ({ t, regions = [] }) => seek(t, readRegions(regions)),
+
+  /** Opens the video that compare() needs. It holds VRAM until closeVideo(). */
+  async openVideo({ file }) {
+    closeVideo();
+    const { ok, ...info } = unwrap(addon.openFrameDiff(file));
+    diff = info;
+    if (info.width !== cfg.width || info.height !== cfg.height) throw new Error(`the video has ${info.width}x${info.height} pixels, the page ${cfg.width}x${cfg.height}`);
+    return info;
   },
 
-  /** Runs a check inside the page (tests only; the caller is trusted, the page is not). */
+  async closeVideo() {
+    closeVideo();
+    return {};
+  },
+
+  /** The page at `t` against the frame of the video at `t`, on the GPU. */
+  async compare({ t, masks = [], crops = [] }) {
+    if (!diff) throw new Error('no video is open');
+    const began = performance.now();
+    const { time } = unwrap(await addon.loadDiffFrame(diff.id, t));
+    const decodeMs = performance.now() - began;
+    const { tiles, crops: pixels } = await seek(t, (handle, value) => {
+      const found = unwrap(addon.diffFrame(diff.id, t, handle, [cfg.height, value], masks.flat(), crops.flat()));
+      return found.shown ? found : null;
+    });
+    return { time, decodeMs, tiles: tiles.toString('base64'), crops: pixels.map((p) => p.toString('base64')) };
+  },
+
+  /** Runs a check of this program inside the page. The caller is trusted, the page is not. */
   async evaluate({ code }) {
     return { value: await win.webContents.executeJavaScript(code) };
   },
@@ -243,6 +288,11 @@ async function main() {
 
 function shutdown() {
   if (win && !win.isDestroyed()) win.destroy();
+  try {
+    closeVideo();
+  } catch (err) {
+    console.error(err);
+  }
   if (reader) addon.destroyTextureReader(reader.id);
   app.exit(0);
 }

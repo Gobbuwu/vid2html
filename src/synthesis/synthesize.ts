@@ -1,6 +1,7 @@
 import type { SceneIR } from '../ir/schema.js';
 import { defaultTemplate, fillTemplate, FragmentError } from './fragment.js';
 import { pageHtml, sectionHtml, videoTitle } from './page.js';
+import type { PagePart } from './repair.js';
 import { projectScenes, type ShotContent } from './project.js';
 import { buildPrompt, buildRetry, type PromptPictures } from './prompts.js';
 import { estimateTokens } from './tokens.js';
@@ -22,29 +23,42 @@ export interface SynthesizeOptions {
   only?: ReadonlySet<number>;
   /** What the model sees of a shot. */
   picture?: (shot: ShotContent) => Promise<PromptPictures>;
+  /** CSS for the <section> of a 2D shot, such as its background; see screenStyle(). */
+  style?: (shot: ShotContent) => string;
   signal?: AbortSignal;
   onShot?: (report: ShotReport, count: number) => void;
   /** Every answer as it came, for finding mistakes. */
   onAnswer?: (shot: number, attempt: number, answer: string) => void;
 }
 
-export interface Synthesis {
+export interface Page {
   html: string;
-  shots: ShotReport[];
   /** An estimate; see tokens.ts. */
   tokens: number;
   tokensPerMinute: number;
 }
 
+export interface Synthesis extends Page {
+  shots: ShotReport[];
+  /** What the page consists of, one part for each shot, for Stage 4. */
+  parts: PagePart[];
+}
+
+export function assemblePage(ir: SceneIR, parts: PagePart[]): Page {
+  const html = pageHtml(ir, parts.map((p) => sectionHtml(p.shot, p.content, p.style)));
+  const tokens = estimateTokens(html);
+  return { html, tokens, tokensPerMinute: Math.round(tokens / Math.max(1, ir.video.duration / 60)) };
+}
+
 const ATTEMPTS = 2;
 
 /** Stage 3: `index.html` from the description of the scenes. */
-export async function synthesize(ir: SceneIR, { vlm, only, picture, signal, onShot, onAnswer }: SynthesizeOptions = {}): Promise<Synthesis> {
+export async function synthesize(ir: SceneIR, { vlm, only, picture, style, signal, onShot, onAnswer }: SynthesizeOptions = {}): Promise<Synthesis> {
   if (ir.partial) throw new Error('scene-ir.json is from a test that read only some keyframes; it cannot become a bundle');
   const shots = projectScenes(ir);
   const options = { referenced: new Set(shots.flatMap((s) => s.again)) };
   const reports: ShotReport[] = [];
-  const sections: string[] = [];
+  const parts: PagePart[] = [];
   for (const shot of shots) {
     signal?.throwIfAborted();
     const report: ShotReport = { shot: shot.index, by: 'template', refused: [] };
@@ -68,11 +82,9 @@ export async function synthesize(ir: SceneIR, { vlm, only, picture, signal, onSh
         }
       }
     }
-    sections.push(sectionHtml(shot, content ?? fillTemplate(defaultTemplate(shot), shot, options)));
+    parts.push({ shot, content: content ?? fillTemplate(defaultTemplate(shot), shot, options), style: shot.class === 'live_action' ? '' : style?.(shot) ?? '' });
     reports.push(report);
     onShot?.(report, shots.length);
   }
-  const html = pageHtml(ir, sections);
-  const tokens = estimateTokens(html);
-  return { html, shots: reports, tokens, tokensPerMinute: Math.round(tokens / Math.max(1, ir.video.duration / 60)) };
+  return { ...assemblePage(ir, parts), shots: reports, parts };
 }

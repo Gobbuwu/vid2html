@@ -16,6 +16,16 @@ function writeWhole(file: string, data: string | Buffer): void {
   fs.renameSync(`${file}.tmp`, file);
 }
 
+/** Puts a repaired page into a finished bundle. */
+export function replacePage(outDir: string, html: string): void {
+  assertValidHtml(html, { allowCompilerScripts: true });
+  writeWhole(path.join(outDir, 'index.html'), html);
+}
+
+export function writeReport(outDir: string, report: object): void {
+  writeWhole(path.join(outDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+}
+
 /** A folder that is missing, empty, or an earlier bundle. */
 export function assertBundleDir(dir: string): void {
   if (!fs.existsSync(dir)) return;
@@ -40,6 +50,7 @@ export function writeBundle(outDir: string, { html, ir, assetRoot }: { html: str
   const index = path.join(outDir, 'index.html');
   fs.mkdirSync(path.join(outDir, 'assets'), { recursive: true });
   fs.rmSync(index, { force: true });
+  fs.rmSync(path.join(outDir, 'report.json'), { force: true }); // of an earlier page
   writeWhole(path.join(outDir, 'scene-ir.json'), json);
   for (const file of fs.readdirSync(path.join(outDir, 'assets'))) {
     if (/\.webp$/.test(file) && !assets.includes(`assets/${file}`)) fs.rmSync(path.join(outDir, 'assets', file)); // of an earlier run

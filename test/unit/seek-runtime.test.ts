@@ -70,6 +70,26 @@ describe('seek-runtime.js', () => {
     expect(snapshot()).toBe(forward[3]);
   });
 
+  it('shows a document of an earlier scene again where data-see names it', () => {
+    const { win, snapshot } = load(`
+      <section data-t-start="0" data-t-end="2"><p data-t-end="1" data-doc="3">old <span data-t-end="0.5">gone</span><span data-t-start="1.5">new</span></p></section>
+      <section id="again" data-t-start="2" data-t-end="4" data-see="3 9">more</section>
+      <section data-t-start="4" data-t-end="5">end</section>`);
+    const first = snapshot();
+    const seen = () => [...win.document.querySelectorAll('[data-seen]')];
+    expect(seen()).toEqual([]);
+    win.seek(3);
+    expect(seen().map((e) => [e.getAttribute('data-seen'), e.parentElement!.id, e.hasAttribute('hidden')])).toEqual([['3', 'again', false]]);
+    expect([...seen()[0]!.children].map((e) => [e.textContent, e.hasAttribute('hidden')])).toEqual([['gone', true], ['new', false]]);
+    const again = snapshot();
+    win.seek(3);
+    expect(snapshot()).toBe(again);
+    win.seek(4);
+    expect(seen()).toEqual([]);
+    win.seek(0);
+    expect(snapshot()).toBe(first);
+  });
+
   it('pauses CSS animations at t relative to their scene', () => {
     let list: object[] = [];
     const { win } = load(SCENES, () => list);

@@ -6004,6 +6004,7 @@ static napi_value js_setSegmentTimes(napi_env env, napi_callback_info info) {
 #include "osr_host.h"
 #ifdef VID2HTML_SHADERS
 #include "reference_video.h"
+#include "frame_diff.h"
 #endif
 
 static void export_fn(napi_env env, napi_value exports, const char* name, napi_callback cb) {
@@ -6086,7 +6087,9 @@ extern "C" __declspec(dllexport) napi_value napi_register_module_v1(napi_env env
 #ifdef VID2HTML_SHADERS
   for (const auto& f : std::initializer_list<std::pair<const char*, napi_callback>>{
          { "openReferenceVideo", js_openReferenceVideo }, { "analyzeReferenceVideo", js_analyzeReferenceVideo },
-         { "readReferenceFrame", js_readReferenceFrame }, { "closeReferenceVideo", js_closeReferenceVideo } }) export_fn(env, exports, f.first, f.second);
+         { "readReferenceFrame", js_readReferenceFrame }, { "closeReferenceVideo", js_closeReferenceVideo },
+         { "openFrameDiff", js_openFrameDiff }, { "loadDiffFrame", js_loadDiffFrame }, { "diffFrame", js_diffFrame },
+         { "closeFrameDiff", js_closeFrameDiff } }) export_fn(env, exports, f.first, f.second);
 #endif
   return exports;
 }

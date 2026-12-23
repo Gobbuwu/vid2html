@@ -3,15 +3,22 @@ import path from 'node:path';
 import { runStage1, type Telemetry } from './ingest/stage1.js';
 import { parseSceneIR, type SceneIR } from './ir/schema.js';
 import { runStage2 } from './ir/stage2.js';
-import { assertBundleDir, writeBundle } from './synthesis/bundle.js';
-import { shotPicture } from './synthesis/pictures.js';
-import { synthesize, type Synthesis } from './synthesis/synthesize.js';
+import { assertBundleDir, writeBundle, writeReport } from './synthesis/bundle.js';
+import { decodePng } from './ingest/png.js';
+import { screenStyle, shotPicture } from './synthesis/pictures.js';
+import { assemblePage, synthesize, type Synthesis } from './synthesis/synthesize.js';
 import { VlmClient, VlmError, type VlmOptions } from './synthesis/vlm.js';
+import { bundleReport, type BundleReport } from './verify/report.js';
+import { DEFAULT_REPAIR_LOOPS, masksAt, runStage4 } from './verify/stage4.js';
 
 export interface CompileOptions {
   outDir: string;
   /** Null to compile without a model. */
   vlm: VlmOptions | null;
+  /** How often the model may repair a 2D shot that does not look like the video. */
+  maxRepairLoops?: number;
+  /** Stage 4; tests without a graphics card replace it. */
+  verify?: typeof runStage4;
   signal?: AbortSignal;
   log?: (message: string) => void;
 }
@@ -21,6 +28,18 @@ const isNewer = (file: string, than: string): boolean => {
   const [a, b] = [file, than].map((f) => fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs);
   return a !== undefined && (b === undefined || a >= b);
 };
+
+export interface Compiled extends Synthesis { report: BundleReport }
+
+/** How long to wait for a model server on this computer to unload its model before Electron starts. */
+const UNLOAD_MS = 60_000;
+
+async function untilUnloaded(client: VlmClient, signal?: AbortSignal): Promise<void> {
+  for (const until = Date.now() + UNLOAD_MS; (await client.probe(signal))?.inMemory;) {
+    if (Date.now() > until) throw new VlmError(`The model server at ${client.url.href} still holds graphics memory that Stage 4 needs. Start it so that it unloads an idle model, for example llama-server with --sleep-idle-seconds 5.`);
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+}
 
 /** What an earlier run left, if it was finished and for the same video. */
 function earlierRun(input: string, workDir: string): { telemetry: Telemetry | null; ir: SceneIR | null } {
@@ -39,10 +58,11 @@ function earlierRun(input: string, workDir: string): { telemetry: Telemetry | nu
 }
 
 /**
- * `vid2html compile`: Stages 1 to 3. The results of Stages 1 and 2 go to `<outDir>.work`, beside the bundle, and a
+ * `vid2html compile`: Stages 1 to 4. The results of Stages 1 and 2 go to `<outDir>.work`, beside the bundle, and a
  * second run with the same video continues from them. The stages follow each other, and each returns its VRAM first.
  */
-export async function compile(input: string, { outDir, vlm, signal, log = () => {} }: CompileOptions): Promise<Synthesis> {
+export async function compile(input: string, { outDir, vlm, maxRepairLoops = DEFAULT_REPAIR_LOOPS, verify = runStage4, signal, log = () => {} }: CompileOptions): Promise<Compiled> {
+  const began = performance.now();
   const out = path.resolve(outDir);
   const workDir = `${out}.work`;
   assertBundleDir(out);
@@ -79,6 +99,11 @@ export async function compile(input: string, { outDir, vlm, signal, log = () => 
   const { keyframes } = telemetry;
   const result = await synthesize(ir, {
     ...abort, ...(client ? { vlm: client } : {}),
+    style: ({ screen, keyframes: own }) => {
+      const k = screen?.keyframe ?? own[own.length >> 1];
+      if (k === undefined) return '';
+      return screenStyle(decodePng(fs.readFileSync(path.join(workDir, keyframes[k]!.file))), masksAt(ir!, keyframes[k]!.shot, keyframes[k]!.time));
+    },
     picture: (shot) => shotPicture(shot.screen ? [keyframes[shot.screen.keyframe]!] : keyframes.filter((k) => k.shot === shot.index), workDir),
     onAnswer: (shot, attempt, answer) => fs.writeFileSync(path.join(answers, `shot-${shot}-${attempt}.txt`), answer),
     onShot: ({ shot, by, refused }, count) => {
@@ -87,5 +112,27 @@ export async function compile(input: string, { outDir, vlm, signal, log = () => 
     }
   });
   writeBundle(out, { html: result.html, ir, assetRoot: workDir });
-  return result;
+
+  // A model on this computer and Electron must not hold graphics memory at the same time (constitution law 3).
+  const untilGpuIsFree = client && await client.isThisComputer() ? { untilGpuIsFree: () => untilUnloaded(client, signal) } : {};
+  let page = { html: result.html, tokens: result.tokens, tokensPerMinute: result.tokensPerMinute };
+  let { parts } = result;
+  let stage4: BundleReport['stage4'];
+  try {
+    const checked = await verify({
+      video: telemetry.source.video, outDir: out, ir, parts, vlm: client, maxLoops: maxRepairLoops, ...untilGpuIsFree, ...abort, log,
+      onAnswer: (shot, loop, answer) => fs.writeFileSync(path.join(answers, `shot-${shot}-repair-${loop}.txt`), answer)
+    });
+    ({ parts } = checked);
+    page = assemblePage(ir, parts);
+    stage4 = checked.report;
+  } catch (error) {
+    signal?.throwIfAborted();
+    // The page is finished and valid; only the check is missing. The report says so.
+    stage4 = { error: (error as Error).message };
+    log(`Stage 4 failed: ${stage4.error}`);
+  }
+  const report = bundleReport({ ir, tokens: page.tokens, stage4, seconds: (performance.now() - began) / 1000 });
+  writeReport(out, report);
+  return { ...result, ...page, parts, report };
 }

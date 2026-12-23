@@ -6,10 +6,11 @@ import { parseArgs } from 'node:util';
 import { compile } from './compile.js';
 import { MAX_TOKENS_PER_MINUTE } from './synthesis/tokens.js';
 import { DEFAULT_VLM_URL } from './synthesis/vlm.js';
+import { DEFAULT_REPAIR_LOOPS } from './verify/stage4.js';
 
 const USAGE = `vid2html compile <video file or YouTube link> --out <folder> [options]
 
-  --out <folder>      Gets index.html, seek-runtime.js, scene-ir.json and assets/.
+  --out <folder>      Gets index.html, seek-runtime.js, scene-ir.json, report.json and assets/.
                       <folder>.work keeps the results of the first stages for the next run.
   --vlm-url <url>     Local model server with the OpenAI API, on this computer or in the
                       local network. Default: ${DEFAULT_VLM_URL}
@@ -17,16 +18,19 @@ const USAGE = `vid2html compile <video file or YouTube link> --out <folder> [opt
   --vlm-api-key <key> For a server that asks for one. The environment variable VLM_API_KEY does the
                       same and keeps the key out of the history of the shell.
   --no-vlm            Compile without a model. The text is the same; the elements are simpler.
+  --max-repair-loops <n>
+                      How often the model may repair the look of a 2D shot that does not match the
+                      video, 0 to 5. Default: ${DEFAULT_REPAIR_LOOPS}
 `;
 
-export interface CliCommand { input: string; outDir: string; vlm: { url: string; model?: string; apiKey?: string } | null }
+export interface CliCommand { input: string; outDir: string; vlm: { url: string; model?: string; apiKey?: string } | null; maxRepairLoops: number }
 
 /** Null if the user asked for help. */
 export function parseCommand(args: string[], env: NodeJS.ProcessEnv = process.env): CliCommand | null {
   const { values, positionals } = parseArgs({
     args, allowPositionals: true,
     options: {
-      out: { type: 'string' }, 'vlm-url': { type: 'string' }, 'vlm-model': { type: 'string' }, 'vlm-api-key': { type: 'string' },
+      out: { type: 'string' }, 'vlm-url': { type: 'string' }, 'vlm-model': { type: 'string' }, 'vlm-api-key': { type: 'string' }, 'max-repair-loops': { type: 'string' },
       'no-vlm': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
@@ -36,9 +40,11 @@ export function parseCommand(args: string[], env: NodeJS.ProcessEnv = process.en
   if (input === undefined || more.length > 0) throw new Error('compile takes one video');
   if (!values.out) throw new Error('--out is missing');
   if (values['no-vlm'] && (values['vlm-url'] !== undefined || values['vlm-model'] !== undefined || values['vlm-api-key'] !== undefined)) throw new Error('--no-vlm goes without the other --vlm options');
+  const loops = values['max-repair-loops'] ?? String(DEFAULT_REPAIR_LOOPS);
+  if (!/^[0-5]$/.test(loops)) throw new Error('--max-repair-loops takes a number from 0 to 5');
   const model = values['vlm-model'];
   const apiKey = values['vlm-api-key'] ?? (env['VLM_API_KEY'] || undefined);
-  return { input, outDir: values.out, vlm: values['no-vlm'] ? null : { url: values['vlm-url'] ?? DEFAULT_VLM_URL, ...(model === undefined ? {} : { model }), ...(apiKey === undefined ? {} : { apiKey }) } };
+  return { input, outDir: values.out, maxRepairLoops: Number(loops), vlm: values['no-vlm'] ? null : { url: values['vlm-url'] ?? DEFAULT_VLM_URL, ...(model === undefined ? {} : { model }), ...(apiKey === undefined ? {} : { apiKey }) } };
 }
 
 export async function main(args: string[]): Promise<number> {
@@ -57,9 +63,12 @@ export async function main(args: string[]): Promise<number> {
   process.once('SIGINT', () => stop.abort(new Error('Stopped')));
   const started = Date.now();
   try {
-    const { tokens, tokensPerMinute, shots } = await compile(command.input, { ...command, signal: stop.signal, log: (m) => console.error(m) });
+    const { tokens, tokensPerMinute, shots, report } = await compile(command.input, { ...command, signal: stop.signal, log: (m) => console.error(m) });
     const byModel = shots.filter((s) => s.by === 'model').length;
     console.log(`${path.join(command.outDir, 'index.html')}: about ${tokens} tokens, ${tokensPerMinute} per minute of video; ${byModel} of ${shots.length} shots by the model; ${Math.round((Date.now() - started) / 1000)} s`);
+    const { stage4 } = report;
+    if ('error' in stage4) console.error(`Warning: the page was not compared with the video: ${stage4.error}`);
+    else console.log(`${stage4.shots.filter((s) => s.passed).length} of ${stage4.shots.length} 2D shots look like the video (SSIM ${stage4.minSsim} or more); details in ${path.join(command.outDir, 'report.json')}`);
     if (tokensPerMinute > MAX_TOKENS_PER_MINUTE) console.error(`Warning: the limit is ${MAX_TOKENS_PER_MINUTE} tokens per minute`);
     return 0;
   } catch (error) {

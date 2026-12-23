@@ -36,6 +36,13 @@
   - The transcript is in the sections (`p.speech`). The `<script id="transcript">` element of the specification has only the title, length and language, because a second copy would double the tokens of the speech. `report.json` comes with Phase 4.
 
 ## Phase 4: Stage 4 GPU Verification Oracle & Benchmark
-- [ ] **T4.1** Author `csVerifyFrameDiff.hlsl` (CS 5.0) to compute in-VRAM PSNR, 8x8 SSIM, PiP mask exclusion, and top-3 worst-tile error crops between Stage 1 NV12 and Electron BGRA8 shared textures.
-- [ ] **T4.2** Connect warm Electron 45 daemon (`#__mk` marker sync) to `csVerifyFrameDiff` and wire the capped 2-loop surgical repair cycle back to Stage 3.
+- [x] **T4.1** Author `csVerifyFrameDiff.hlsl` (CS 5.0) to compute in-VRAM PSNR, 8x8 SSIM, PiP mask exclusion, and top-3 worst-tile error crops between Stage 1 NV12 and Electron BGRA8 shared textures.
+  - Checked tile by tile against a CPU reference (`test/gpu/frame-diff.test.ts`). SSIM is on luma, in 8x8 windows that do not overlap; windows that touch a mask do not count.
+- [x] **T4.2** Connect warm Electron 45 daemon (`#__mk` marker sync) to `csVerifyFrameDiff` and wire the capped 2-loop surgical repair cycle back to Stage 3.
+  - `compile` runs Stage 4 on the 2D shots and writes `report.json`. The model answers with CSS for numbered elements; it cannot change text. The whole answer is tried first and then each line, and only what raises the SSIM and keeps all words readable stays.
+  - `seek-runtime.js` changed: a scene with `data-see` now shows copies of the earlier documents that it names. This file has to be audited by a human (constitution law 2).
+  - Stage 3 now sets the background of a 2D section to the main color of its keyframe. That raised dark shots from about 0.15 to about 0.8.
 - [ ] **T4.3** Run the 10-video acceptance benchmark (checking <= 8,000 tokens/min, >= 95% OCR F1, >= 0.88 SSIM, < 5 s/loop, and 0 OOMs).
+  - Open: SSIM. `npm run bench` (`bench/run.ts`) on ten 60-second clips of one 24-minute screencast, without a model, fresh from Stage 1: only 3 of 21 shots reach 0.88 (lowest 0.53, median 0.78). The other limits hold: at most 5,495 tokens per minute and at least 17.4x fewer than one picture per second, F1 1.0, at most 2.7 s for the check (no repair loops without a model), 10 videos without an error or a leak, all 61 injections refused, no network requests.
+  - The page is flowing text and not a pixel layout (constitution law 1), so text in another place or font costs SSIM. With Qwen4-35B-A3B, saved repair answers for 8 shots raised the SSIM by at most 0.014. The run with the model stopped after 5 of 10 clips because the model server went away, and has to be repeated.
+  - Limits of the test: all clips are from one video, and the F1 compares the page with the OCR text, so it does not show mistakes of the OCR.

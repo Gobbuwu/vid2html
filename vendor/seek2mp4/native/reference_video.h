@@ -106,14 +106,15 @@ struct ReferenceVideo {
     return left;
   }
 
-  bool open(const std::string& path, std::string& err) {
+  // With `decodeOnly` there is no motion analysis, and none of the VRAM that it needs: Stage 4 only reads frames.
+  bool open(const std::string& path, std::string& err, bool decodeOnly = false) {
     HRESULT hr = create_pinned_device(D3D11_CREATE_DEVICE_VIDEO_SUPPORT, &dev, &ctx, err);
     if (FAILED(hr)) return false;
     ID3D10Multithread* mt = nullptr; // the decoder uses the device from its own threads
     if (FAILED(dev->QueryInterface(__uuidof(ID3D10Multithread), (void**)&mt)) || !mt) { err = "ID3D10Multithread unavailable"; return false; }
     mt->SetMultithreadProtected(TRUE); mt->Release();
     device_luid(dev, luid);
-    return openReader(path, err) && createResources(err) && createFlow(err);
+    return openReader(path, err) && (decodeOnly || (createResources(err) && createFlow(err)));
   }
 
   void release(VideoFrame& f) {
@@ -412,10 +413,11 @@ struct ReferenceVideo {
   }
 
   // The frame shown at `seconds`: the last one that starts at or before it (0.5 ms tolerance).
-  bool readFrame(double seconds, std::vector<uint8_t>& rgb, double& at, std::string& err) {
+  // The caller releases `best`.
+  bool frameAt(double seconds, VideoFrame& best, double& at, std::string& err) {
     const int64_t target = (int64_t)llround(seconds * 1e7) + startPts + 5000;
     moved = true;
-    VideoFrame best = pending; pending = VideoFrame();
+    best = pending; pending = VideoFrame();
     if (!best.tex || target < best.pts || target > best.pts + 20000000LL) {
       release(best);
       // A seek lands on a key frame. Frames shown before an open-GOP key frame cannot be decoded from it,
@@ -441,9 +443,15 @@ struct ReferenceVideo {
       release(best); best = f;
     }
     if (!best.tex) { err = "No frame at this time"; return false; }
-    const bool ok = toRgb(best, rgb, err);
     at = (double)(best.pts - startPts) / 1e7;
-    release(best);
+    return true;
+  }
+
+  bool readFrame(double seconds, std::vector<uint8_t>& rgb, double& at, std::string& err) {
+    VideoFrame f;
+    if (!frameAt(seconds, f, at, err)) return false;
+    const bool ok = toRgb(f, rgb, err);
+    release(f);
     return ok;
   }
 

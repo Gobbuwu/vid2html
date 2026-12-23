@@ -400,9 +400,11 @@ static napi_value js_getProcessStats(napi_env env, napi_callback_info info) {
     napi_value el = nullptr, o, luids; uint32_t pid = 0;
     p_get_element(env, args[0], i, &el); p_get_value_uint32(env, el, &pid);
     p_create_object(env, &o);
-    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
+    // An ended process can still be opened while any program, such as a virus scanner, has a handle to it.
+    const bool ended = h && WaitForSingleObject(h, 0) == WAIT_OBJECT_0;
     DWORD handles = 0; PROCESS_MEMORY_COUNTERS_EX pm = {}; pm.cb = sizeof(pm);
-    const bool alive = h && GetProcessHandleCount(h, &handles) && GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&pm, sizeof(pm));
+    const bool alive = h && !ended && GetProcessHandleCount(h, &handles) && GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&pm, sizeof(pm));
     set_prop_double(env, o, "pid", (double)pid); set_prop_bool(env, o, "alive", alive);
     set_prop_int(env, o, "handles", (int32_t)handles);
     set_prop_int(env, o, "gdi", h ? (int32_t)GetGuiResources(h, GR_GDIOBJECTS) : 0);

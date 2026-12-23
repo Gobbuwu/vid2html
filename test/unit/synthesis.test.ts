@@ -225,7 +225,7 @@ describe('synthesize', () => {
     expect(at(15)).toBe('File Edit Viewfunction can(user) { return "<script>alert(1)</script>" && user.a < 3 }');
     expect(at(25)).toBe('function can(user) { return user.role === "admin" }');
     expect(at(35)).toBe('Role Rights');
-    expect(at(60)).toBe('export default can');
+    expect(at(60)).toBe('File Edit Viewfunction can(user) { return user.role === "admin" } export default can'); // the editor again, and a new line
   });
 });
 

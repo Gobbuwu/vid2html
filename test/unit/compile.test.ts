@@ -11,6 +11,7 @@ import { parseSceneIR } from '../../src/ir/schema.js';
 import { assetsOf, RUNTIME_FILE, writeBundle } from '../../src/synthesis/bundle.js';
 import { halve, shotPicture, spread } from '../../src/synthesis/pictures.js';
 import { synthesize } from '../../src/synthesis/synthesize.js';
+import type { runStage4, Stage4Report } from '../../src/verify/stage4.js';
 import { sampleIR } from './scene-sample.js';
 
 let dir: string;
@@ -23,6 +24,8 @@ function writeAssets(root: string): void {
 }
 const list = (root: string): string[] => fs.readdirSync(root, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).sort();
 const BUNDLE = ['assets', 'assets/icon-0001.webp', 'assets/inset-0001.webp', 'assets/keyframe-0001.webp', 'assets/keyframe-0002.webp', 'index.html', 'scene-ir.json', 'seek-runtime.js'];
+const COMPILED = [...BUNDLE, 'report.json'].sort();
+const noGpu = async (): Promise<never> => { throw new Error('no graphics card'); };
 
 describe('writeBundle', () => {
   it('writes the four parts, and replaces an earlier bundle', async () => {
@@ -89,15 +92,24 @@ describe('compile', () => {
     });
     await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
     const log: string[] = [];
-    const { shots } = await compile(input, { outDir: out, vlm: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }, log: (m) => log.push(m) });
+    const asked: unknown[] = [];
+    const verify: typeof runStage4 = async ({ parts, maxLoops, untilGpuIsFree, onAnswer }) => {
+      asked.push(maxLoops, typeof untilGpuIsFree); // this model server is on this computer
+      onAnswer!(1, 1, '0 {color:#123456}');
+      return { parts: parts.map((p, i) => (i === 1 ? { ...p, style: 'color:#123456' } : p)), report: { shots: [] } as unknown as Stage4Report };
+    };
+    const { shots, html: repaired, report } = await compile(input, { outDir: out, maxRepairLoops: 1, verify, vlm: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }, log: (m) => log.push(m) });
     expect(shots.map((s) => [s.by, s.refused.length])).toEqual([['model', 0], ['model', 1], ['template', 0]]);
     expect(log.join('\n')).toMatch(/done in an earlier run[\s\S]*model mock[\s\S]*answer refused: HTML rejected: <script> element/);
     expect(bodies[0].messages[1].content[0].image_url.url).toMatch(/^data:image\/png;base64,/);
-    expect(list(out)).toEqual(BUNDLE);
+    expect(asked).toEqual([1, 'function']);
+    expect(repaired).toContain('style="color:#123456"');
+    expect(report).toMatchObject({ version: 1, stage4: { shots: [] } });
+    expect(list(out)).toEqual(COMPILED);
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
     expect(html).toContain('<p>A desk.</p>');
     expect(html).not.toMatch(/alert\(1\)<\/script>|base64/);
-    expect(fs.readdirSync(path.join(`${out}.work`, 'answers'))).toHaveLength(3);
+    expect(fs.readdirSync(path.join(`${out}.work`, 'answers'))).toHaveLength(4);
   });
 
   it('says how to go on if the model server is off', async () => {
@@ -107,8 +119,12 @@ describe('compile', () => {
     await finishedStages(input, out);
     await expect(compile(input, { outDir: out, vlm: { url: 'http://127.0.0.1:9/v1' } })).rejects.toThrow(/run the same command again/);
     expect(fs.existsSync(out)).toBe(false);
-    expect((await compile(input, { outDir: out, vlm: null })).shots.every((s) => s.by === 'template')).toBe(true);
-    expect(list(out)).toEqual(BUNDLE);
+    // Without Stage 4 the page is still there, and the report says that it was not checked.
+    const { shots, report } = await compile(input, { outDir: out, vlm: null, verify: noGpu });
+    expect(shots.every((s) => s.by === 'template')).toBe(true);
+    expect(report.stage4).toEqual({ error: 'no graphics card' });
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8'))).toEqual(report);
+    expect(list(out)).toEqual(COMPILED);
   });
 
   it('does not use the results of another video, or start while a local model fills the graphics memory', async () => {
@@ -124,7 +140,8 @@ describe('compile', () => {
 
 describe('the command line', () => {
   it('reads the options', () => {
-    expect(parseCommand(['compile', 'a.mp4', '--out', 'x'])).toEqual({ input: 'a.mp4', outDir: 'x', vlm: { url: 'http://127.0.0.1:8080/v1' } });
+    expect(parseCommand(['compile', 'a.mp4', '--out', 'x'])).toEqual({ input: 'a.mp4', outDir: 'x', maxRepairLoops: 2, vlm: { url: 'http://127.0.0.1:8080/v1' } });
+    expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--max-repair-loops', '0'])?.maxRepairLoops).toBe(0);
     expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--vlm-url', 'http://192.168.1.5:8080/v1', '--vlm-model', 'm'])?.vlm).toEqual({ url: 'http://192.168.1.5:8080/v1', model: 'm' });
     expect(parseCommand(['compile', 'a.mp4', '--out', 'x', '--no-vlm'])?.vlm).toBeNull();
     expect(parseCommand(['--help'])).toBeNull();
@@ -137,7 +154,7 @@ describe('the command line', () => {
     expect(parseCommand([...args, '--no-vlm'], { VLM_API_KEY: 'env' })?.vlm).toBeNull();
   });
 
-  it.each([[[]], [['compile', '--out', 'x']], [['compile', 'a.mp4']], [['render', 'a.mp4', '--out', 'x']], [['compile', 'a.mp4', 'b.mp4', '--out', 'x']], [['compile', 'a.mp4', '--out', 'x', '--fast']], [['compile', 'a.mp4', '--out', 'x', '--no-vlm', '--vlm-model', 'm']]])('refuses %j', (args) => {
+  it.each([[[]], [['compile', '--out', 'x']], [['compile', 'a.mp4']], [['render', 'a.mp4', '--out', 'x']], [['compile', 'a.mp4', 'b.mp4', '--out', 'x']], [['compile', 'a.mp4', '--out', 'x', '--fast']], [['compile', 'a.mp4', '--out', 'x', '--no-vlm', '--vlm-model', 'm']], ...['-1', '6', 'two', '1.5'].map((n) => [['compile', 'a.mp4', '--out', 'x', `--max-repair-loops=${n}`]])])('refuses %j', (args) => {
     expect(() => parseCommand(args)).toThrow();
   });
 });

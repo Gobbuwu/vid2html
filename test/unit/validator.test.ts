@@ -1,79 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { assertValidHtml, HtmlValidationError, validateHtml, type ViolationRule } from '../../src/synthesis/validator.js';
+import { PNG, REJECTED } from './payloads.js';
 
 const rules = (html: string, allowCompilerScripts = false): ViolationRule[] =>
   validateHtml(html, { allowCompilerScripts }).violations.map((v) => v.rule);
-
-const PNG = 'data:image/png;base64,iVBORw0KGgo=';
-
-const REJECTED: Array<[ViolationRule, string]> = [
-  // <script> in every form Chromium would create one
-  ['script-tag', '<script>alert(1)</script>'],
-  ['script-tag', '<ScRiPt >alert(1)</sCrIpT>'],
-  ['script-tag', '<script src="https://evil.test/x.js"></script>'],
-  ['script-tag', '<script src="./seek-runtime.js"></script>'],
-  ['script-tag', '<script type="application/ld+json" id="transcript">{}</script>'],
-  ['script-tag', '<script type="module">import("x")</script>'],
-  ['script-tag', '<script/x>alert(1)</script>'],
-  ['script-tag', '<script\n>alert(1)'],
-  ['script-tag', '<p>text<script>alert(1)'],
-  ['script-tag', '<svg><script>alert(1)</script></svg>'],
-  ['script-tag', '<svg><script href="x.js"/></svg>'],
-  ['script-tag', '<math><mtext><script>alert(1)</script></mtext></math>'],
-  ['script-tag', '<template><script>alert(1)</script></template>'],
-  ['script-tag', '<noscript><script>alert(1)</script></noscript>'],
-  ['script-tag', '<noscript><p title="</noscript><script>alert(1)</script>"></p></noscript>'],
-  ['script-tag', '<textarea></textarea><script>alert(1)</script>'],
-  ['script-tag', '<title></title><script>alert(1)</script>'],
-  ['script-tag', '<!--><script>alert(1)</script>-->'],
-  ['script-tag', '<table><tr><script>alert(1)</script></tr></table>'],
-  ['script-tag', '<svg:script>alert(1)</svg:script>'],
-  // on*= handlers
-  ['event-handler', '<img src="a.webp" onerror="alert(1)">'],
-  ['event-handler', '<img src=a.webp OnErRoR=alert(1)>'],
-  ['event-handler', '<div onclick="x()">a</div>'],
-  ['event-handler', '<body onload=alert(1)>'],
-  ['event-handler', '<svg/onload=alert(1)>'],
-  ['event-handler', '<p title="a"onmouseover="x()">a</p>'],
-  ['event-handler', '<details open ontoggle=alert(1)>a</details>'],
-  ['event-handler', '<div onclick>a</div>'],
-  ['event-handler', '<template><b onfocus=x()></b></template>'],
-  ['event-handler', '<svg><set attributeName="onclick" to="alert(1)"/></svg>'],
-  // script URLs
-  ['script-url', '<a href="javascript:alert(1)">a</a>'],
-  ['script-url', '<a href=" JaVa\tScRiPt:alert(1)">a</a>'],
-  ['script-url', '<a href="java&#10;script:alert(1)">a</a>'],
-  ['script-url', '<a href="&#106;avascript&colon;alert(1)">a</a>'],
-  ['script-url', '<form><button formaction="javascript:alert(1)">a</button></form>'],
-  ['script-url', '<svg><a xlink:href="javascript:alert(1)"><text>a</text></a></svg>'],
-  ['script-url', '<svg><animate attributeName="href" values="x;javascript:alert(1)"/></svg>'],
-  ['script-url', '<div style="width: expression(alert(1))">a</div>'],
-  // data: URIs
-  ['data-uri', `<img src="${PNG}">`],
-  ['data-uri', `<img src=" DATA:IMAGE/PNG;base64,iVBORw0KGgo=">`],
-  ['data-uri', '<img src="data&colon;image/webp;base64,AAAA">'],
-  ['data-uri', '<img src="da\nta:image/webp;base64,AAAA">'],
-  ['data-uri', '<img src="data:image/svg+xml,%3Csvg%3E">'],
-  ['data-uri', `<img srcset="assets/a.webp 1x, ${PNG} 2x">`],
-  ['data-uri', `<svg><image href="${PNG}"/></svg>`],
-  ['data-uri', `<svg><image xlink:href="${PNG}"/></svg>`],
-  ['data-uri', `<svg><rect fill="url(${PNG})"/></svg>`],
-  ['data-uri', `<video poster="${PNG}"></video>`],
-  ['data-uri', `<div style="background:url(${PNG})">a</div>`],
-  ['data-uri', `<div style="background:url('\\64 ata:image/png;base64,AAAA')">a</div>`],
-  ['data-uri', `<div style="background:url(\\000064\\61ta:image/png;base64,AAAA)">a</div>`],
-  ['data-uri', `<style>.a{background:url("${PNG}")}</style>`],
-  ['data-uri', '<style>.a{background:url(data:;base64,AAAA)}</style>'],
-  ['data-uri', '<a href="data:text/html,<script>alert(1)</script>">a</a>'],
-  ['data-uri', `<p data-image="${PNG}">a</p>`],
-  // elements that bring in other documents or re-point URLs
-  ['forbidden-element', '<iframe src="x.html"></iframe>'],
-  ['forbidden-element', '<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>'],
-  ['forbidden-element', '<object data="x.html"></object>'],
-  ['forbidden-element', '<embed src="x.swf">'],
-  ['forbidden-element', '<base href="https://evil.test/">'],
-  ['forbidden-element', '<meta http-equiv="refresh" content="0;url=https://evil.test/">']
-];
 
 describe('validateHtml', () => {
   it.each(REJECTED)('%s: rejects %s', (rule, html) => {

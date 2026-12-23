@@ -19,10 +19,11 @@
   "scripts": {
     "build": "npm run build -w seek2mp4 && tsc -p tsconfig.json",
     "build:native": "node vendor/seek2mp4/scripts/build-native-gyp.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p bench/tsconfig.json",
     "test": "vitest run",
     "test:gpu": "npm run build && vitest run --config vitest.gpu.config.ts",
-    "test:stress": "npm run build && node bench/osr-stress.mjs 100 --report out/osr-stress.json"
+    "test:stress": "npm run build && node bench/osr-stress.mjs 100 --report out/osr-stress.json",
+    "bench": "npm run build && node bench/run.ts"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",

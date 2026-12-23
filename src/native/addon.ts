@@ -94,6 +94,13 @@ export interface NativeAddon {
   /** `liveReferences` is 0 when the video's D3D11 device, and so all of its VRAM, is gone. */
   closeReferenceVideo(video: number): Outcome<{ liveReferences: number }>;
 
+  /** Stage 4. These four run in the Electron main process, see src/verify/osr-main.cjs. */
+  openFrameDiff(file: string): Outcome<{ id: number; width: number; height: number; tileSize: number; tilesX: number; tilesY: number; bt709: boolean; adapterLuid: string }>;
+  loadDiffFrame(diff: number, seconds: number): Promise<Outcome<{ time: number }>>;
+  diffFrame(diff: number, seconds: number, ntHandle: Buffer, marker: [row: number, color: number], masks: number[], crops: number[]):
+    Outcome<{ shown: false } | { shown: true; tiles: Buffer; crops: Buffer[] }>;
+  closeFrameDiff(diff: number): Outcome<{ liveReferences: number }>;
+
   createTextureReader(luid?: string): Outcome<{ id: number; adapterLuid: string }>;
   readTextureRegions(reader: number, ntHandle: Buffer, regions: number[]):
     Outcome<{ textureWidth: number; textureHeight: number; format: 'bgra' | 'rgba'; regions: Buffer[] }>;

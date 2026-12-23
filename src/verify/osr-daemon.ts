@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { ADDON_PATH, pinnedAdapter, PROJECT_ROOT } from '../native/addon.js';
+import type { DiffGrid } from './frame-diff.js';
 import { JobProcess, type JobLimits } from './job.js';
 
 const ELECTRON_VERSION = '45.0.0';
@@ -35,6 +36,20 @@ export interface SeekResult {
   textureHeight: number;
   /** Pixels of each requested region, 4 bytes per pixel. */
   regions: { format: 'bgra' | 'rgba'; pixels: Buffer }[];
+}
+
+/** The video that pages are compared with, and how the picture is divided into tiles. */
+export interface VideoInfo extends DiffGrid { id: number; adapterLuid: string }
+
+export interface Comparison {
+  /** Start of the frame of the video. */
+  time: number;
+  /** Time to decode it; about 0 if it is still in VRAM from an earlier comparison. */
+  decodeMs: number;
+  /** One summary per tile; see frame-diff.ts. */
+  tiles: Buffer;
+  /** For each requested crop, its pixels (3 bytes each) in the video and in the page. */
+  crops: { video: Buffer; page: Buffer }[];
 }
 
 export interface OsrStatus {
@@ -102,6 +117,7 @@ export class OsrDaemon {
           '--force-color-profile=srgb',
           '--force-device-scale-factor=1',
           '--disable-lcd-text',
+          '--disable-checker-imaging', // else a frame can come before its pictures are decoded
           '--disable-background-networking',
           '--disable-component-update',
           '--disable-domain-reliability',
@@ -200,9 +216,9 @@ export class OsrDaemon {
     }
   }
 
-  /** Loads (or reloads) a bundle folder. */
-  load(dir: string): Promise<{ title: string }> {
-    return this.request('load', { dir: path.resolve(dir) });
+  /** Loads (or reloads) a bundle folder. `css` is added to the page. */
+  load(dir: string, css = ''): Promise<{ title: string }> {
+    return this.request('load', { dir: path.resolve(dir), css });
   }
 
   /** Seeks the page, waits for the frame that shows the new state and reads small regions of it. */
@@ -211,11 +227,36 @@ export class OsrDaemon {
     return { ...res, regions: res.regions.map((r) => ({ format: r.format, pixels: Buffer.from(r.pixels, 'base64') })) };
   }
 
+  /** Opens a video for compare(). Its decoder runs in Electron and holds VRAM until closeVideo() or close(). */
+  openVideo(file: string): Promise<VideoInfo> {
+    return this.request('openVideo', { file: path.resolve(file) });
+  }
+
+  async closeVideo(): Promise<void> {
+    await this.request('closeVideo');
+  }
+
+  /** Seeks page and video to `t` and compares the two pictures in VRAM, without the parts under `masks`. */
+  async compare(t: number, { masks = [], crops = [] }: { masks?: Region[]; crops?: Region[] } = {}): Promise<Comparison> {
+    const res = await this.request<{ time: number; decodeMs: number; tiles: string; crops: string[] }>('compare', { t, masks, crops });
+    return {
+      time: res.time,
+      decodeMs: res.decodeMs,
+      tiles: Buffer.from(res.tiles, 'base64'),
+      crops: res.crops.map((c) => {
+        const rgba = Buffer.from(c, 'base64');
+        const rgb = Buffer.alloc((rgba.length / 4) * 3);
+        for (let from = 0, to = 0; from < rgba.length; from += 4, to += 3) rgba.copy(rgb, to, from, from + 3);
+        return { video: rgb.subarray(0, rgb.length / 2), page: rgb.subarray(rgb.length / 2) };
+      })
+    };
+  }
+
   status(): Promise<OsrStatus> {
     return this.request('status');
   }
 
-  /** Evaluates trusted test code in the page. */
+  /** Evaluates code of this program in the page. */
   async evaluate(code: string): Promise<unknown> {
     return (await this.request<{ value: unknown }>('evaluate', { code })).value;
   }

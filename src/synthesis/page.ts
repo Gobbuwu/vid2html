@@ -11,7 +11,7 @@ const HOW_TO_READ = 'A video as text. Each section is one shot; data-t-start and
   + 'data-see="3" means that the screen shows the element with data-doc="3" from an earlier section again. '
   + 'figcaption, alt texts and the text of data-scene="live" are descriptions by a model.';
 
-const CSS = 'body{font:16px sans-serif}section{white-space:pre-line}pre{white-space:pre}.speech{font-style:italic}img{max-width:100%}';
+const CSS = 'body{margin:0;font:16px sans-serif}section{display:flow-root;white-space:pre-line;min-height:100vh}pre{white-space:pre}.speech{font-style:italic}img{max-width:100%}';
 
 const escapeText = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = (s: string): string => escapeText(s).replace(/"/g, '&quot;');
@@ -23,14 +23,14 @@ export function videoTitle({ title, input }: SceneIR['source']): string {
   return isLink(input) ? 'Video' : path.win32.parse(input).name;
 }
 
-/** The section of one shot. `content` is a checked fragment. */
-export function sectionHtml(shot: ShotContent, content: string): string {
+/** The section of one shot. `content` is a checked fragment, `style` checked CSS declarations. */
+export function sectionHtml(shot: ShotContent, content: string, style = ''): string {
   const speech = shot.speech.map((s) => {
     const times = timesOf(s, shot).map(({ name, value }) => ` ${name}="${value}"`).join('');
     return `<p class="speech"${times}>${escapeText(s.text)}</p>`;
   });
   const see = shot.again.length > 0 ? ` data-see="${shot.again.join(' ')}"` : '';
-  return `<section data-scene="${shot.class === 'live_action' ? 'live' : '2d'}" data-t-start="${formatTime(shot.start)}" data-t-end="${formatTime(shot.end)}"${see}>\n${
+  return `<section data-scene="${shot.class === 'live_action' ? 'live' : '2d'}" data-t-start="${formatTime(shot.start)}" data-t-end="${formatTime(shot.end)}"${see}${style === '' ? '' : ` style="${escapeAttr(style)}"`}>\n${
     [content, ...speech].filter((s) => s !== '').join('\n')}\n</section>`;
 }
 
