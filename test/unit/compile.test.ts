@@ -103,7 +103,7 @@ describe('compile', () => {
     expect(log.join('\n')).toMatch(/done in an earlier run[\s\S]*model mock[\s\S]*answer refused: HTML rejected: <script> element/);
     expect(bodies[0].messages[1].content[0].image_url.url).toMatch(/^data:image\/png;base64,/);
     expect(asked).toEqual([1, 'function']);
-    expect(repaired).toContain('style="color:#123456"');
+    expect(repaired).toContain('style=color:#123456');
     expect(report).toMatchObject({ version: 1, stage4: { shots: [] } });
     expect(list(out)).toEqual(COMPILED);
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');

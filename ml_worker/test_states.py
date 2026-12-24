@@ -80,6 +80,39 @@ class Checkboxes(unittest.TestCase):
             lines.append(write(image, f"Item {i}", 130, 100 + 40 * i))
         self.assertEqual(found(image, lines), [])
 
+    def test_what_only_looks_empty(self):
+        image = blank()
+        checkbox(image, "checked", 100, 60)
+        lines = [write(image, "Real", 130, 60)]
+        # The cells of a ruled grid, whose lines go on beyond each square.
+        for k in range(5):
+            cv2.line(image, (100 + 20 * k, 120), (100 + 20 * k, 200), LIGHT[1], 1)
+            cv2.line(image, (100, 120 + 20 * k), (180, 120 + 20 * k), LIGHT[1], 1)
+        lines += [write(image, f"Row {k}", 190, 120 + 20 * k, h=16) for k in range(4)]
+        # A letter within a word.
+        checkbox(image, "unchecked", 160, 260)
+        lines += [Line("TUTORIALS", 100, 258, 180, 24)]
+        self.assertEqual(found(image, lines), [("checked", "Real", None)])
+
+    def test_the_arrow_of_a_list_to_choose_from_is_no_tick(self):
+        image = blank()
+        cv2.rectangle(image, (100, 100), (119, 119), BLUE, -1)
+        cv2.polylines(image, [np.array([[104, 107], [110, 113], [116, 107]], np.int32)], False, (255, 255, 255), 2, cv2.LINE_AA)
+        self.assertEqual(found(image, [write(image, "Options", 130, 100)]), [])
+
+    def test_a_dash_alone_is_an_icon(self):
+        image = blank()
+        checkbox(image, "mixed", 100, 100)
+        self.assertEqual(found(image, [write(image, "Zoom out", 130, 100)]), [])
+
+    def test_a_box_belongs_to_the_text_at_its_right(self):
+        image, lines = blank(), []
+        for i, (left, right) in enumerate((("Bars", "Groups"), ("Margins", "Layout"))):
+            checkbox(image, "checked", 300, 100 + 40 * i)
+            lines += [write(image, left, 150, 100 + 40 * i), write(image, right, 330, 100 + 40 * i)]
+        checkbox(image, "checked", 120, 100)
+        self.assertEqual(found(image, lines), [("checked", "Bars", None), ("checked", "Groups", None), ("checked", "Layout", None)])
+
     def test_no_text(self):
         image = blank()
         checkbox(image, "checked", 100, 100)
@@ -98,6 +131,18 @@ class Selections(unittest.TestCase):
 
     def test_frame_with_handles(self):
         self.assertEqual(found(*self.scene(True)), [("selected", "ABAC", None)])
+
+    def test_cells_of_a_table(self):
+        image, lines = blank(), []
+        for k in range(4):
+            cv2.line(image, (100, 100 + 60 * k), (700, 100 + 60 * k), (105, 101, 219), 1)
+            cv2.line(image, (100 + 200 * k, 100), (100 + 200 * k, 280), (105, 101, 219), 1)
+        for x in range(4):
+            for y in range(4):
+                cv2.rectangle(image, (95 + 200 * x, 95 + 60 * y), (105 + 200 * x, 105 + 60 * y), (255, 255, 255), -1)
+                cv2.rectangle(image, (95 + 200 * x, 95 + 60 * y), (105 + 200 * x, 105 + 60 * y), (105, 101, 219), 1)
+        lines = [write(image, "Cell", 150 + 200 * x, 120 + 60 * y) for x in range(3) for y in range(3)]
+        self.assertFalse([v for v in found(image, lines) if v[1] == "Cell"])
 
     def test_plain_frame(self):
         self.assertEqual(found(*self.scene(False)), [])

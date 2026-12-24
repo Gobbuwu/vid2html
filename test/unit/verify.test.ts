@@ -94,13 +94,13 @@ describe('the colors of a section', () => {
   const picture = (color: number[], width = 64, height = 64) => ({ rgb: Buffer.from(Array.from({ length: width * height }, () => color).flat()), width, height });
 
   it('are those of the largest area outside the masks', () => {
-    expect(screenStyle(picture([30, 30, 30]))).toBe('background:#1e1e1e;color:#ddd');
-    expect(screenStyle(picture([200, 230, 240]))).toBe('background:#c8e6f0');
+    expect(screenStyle(picture([30, 30, 30]))).toBe('background:#222;color:#ddd');
+    expect(screenStyle(picture([200, 230, 240]))).toBe('background:#cee');
     expect(screenStyle(picture([255, 255, 254]))).toBe('');
     const p = picture([30, 30, 30]);
     p.rgb.fill(200, 0, 64 * 40 * 3); // a bright camera picture in the upper 40 rows
-    expect(screenStyle(p)).toBe('background:#c8c8c8');
-    expect(screenStyle(p, [[0, 0, 64, 40]])).toBe('background:#1e1e1e;color:#ddd');
+    expect(screenStyle(p)).toBe('background:#ccc');
+    expect(screenStyle(p, [[0, 0, 64, 40]])).toBe('background:#222;color:#ddd');
     expect(screenStyle(p, [[0, 0, 64, 64]])).toBe('');
   });
 });

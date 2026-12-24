@@ -33,6 +33,7 @@ const SVG_ATTRIBUTES = new Set([
 const ATTRIBUTES = new Set(['data-lines', 'data-t-start', 'data-t-end', 'style', 'alt', 'aria-label', 'colspan', 'rowspan', 'src']);
 /** Elements in which lines of text cannot stand directly. */
 const NO_TEXT = new Set(['table', 'thead', 'tbody', 'tfoot', 'dl', 'img', 'br', 'hr', 'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
+const TABLE = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr']);
 /** Elements in which a <pre> may stand. */
 const CODE_PARENTS = new Set(['div', 'main', 'section', 'article', 'aside', 'header', 'footer', 'figure', 'li', 'td', 'blockquote']);
 /** Elements that get one child for each line. */
@@ -113,21 +114,67 @@ function readNumbers(value: string, count: number): number[] {
 const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const quote = (s: string): string => `"${s.length > 60 ? `${s.slice(0, 60)}…` : s}"`;
 
-/** One element per document, or per picture of a live shot. */
+/** Indices as numbers that count from 1, such as `1-4,7`. */
+function writeNumbers(numbers: readonly number[]): string {
+  const ranges: [number, number][] = [];
+  for (const n of numbers) {
+    const last = ranges.at(-1);
+    if (last && last[1] === n - 1) last[1] = n;
+    else ranges.push([n, n]);
+  }
+  return ranges.map(([a, b]) => (a === b ? `${a + 1}` : `${a + 1}-${b + 1}`)).join();
+}
+
+/** A table with a cell for each place up to the last one of a row that has text. */
+function tableTemplate(lines: readonly ScreenLine[], numbers: readonly number[]): string {
+  const cells = new Map<number, Map<number, number[]>>();
+  for (const n of numbers) {
+    const [row, column] = lines[n]!.cell!;
+    const inRow = cells.get(row) ?? new Map<number, number[]>();
+    inRow.set(column, [...(inRow.get(column) ?? []), n]);
+    cells.set(row, inRow);
+  }
+  const columns = [...new Set(numbers.map((n) => lines[n]!.cell![1]))].sort((a, b) => a - b);
+  return `<table>${[...cells.values()].map((row) => {
+    const last = Math.max(...row.keys());
+    return `<tr>${columns.filter((c) => c <= last).map((c) => (row.has(c) ? `<td data-lines="${writeNumbers(row.get(c)!)}"></td>` : '<td></td>')).join('')}</tr>`;
+  }).join('')}</table>`;
+}
+
+/** One element per document, or per picture of a live shot. Tables in it are elements of their own. */
 export function defaultTemplate(shot: ShotContent, open: ReadonlySet<number> = new Set(shot.lines.keys())): string {
   return shot.blocks.map((block) => {
     const numbers = Array.from({ length: block.end - block.first }, (_, i) => block.first + i).filter((n) => open.has(n));
     if (numbers.length === 0) return '';
-    const ranges: [number, number][] = [];
+    if (block.kind === 'code') return `<pre><code data-lines="${writeNumbers(numbers)}"></code></pre>`;
+    if (block.kind === 'frame') return `<nav data-lines="${writeNumbers(numbers)}"></nav>`;
+    const parts: number[][] = [];
     for (const n of numbers) {
-      const last = ranges.at(-1);
-      if (last && last[1] === n - 1) last[1] = n;
-      else ranges.push([n, n]);
+      const last = parts.at(-1);
+      const [cell, before] = [shot.lines[n]!.cell, last && shot.lines[last.at(-1)!]!.cell];
+      // The rows of the next table count from 0 again.
+      if (last && (cell && before ? cell[0] >= before[0] : !cell && !before)) last.push(n);
+      else parts.push([n]);
     }
-    const list = ranges.map(([a, b]) => (a === b ? `${a + 1}` : `${a + 1}-${b + 1}`)).join();
-    if (block.kind === 'code') return `<pre><code data-lines="${list}"></code></pre>`;
-    return block.kind === 'frame' ? `<nav data-lines="${list}"></nav>` : `<p data-lines="${list}"></p>`;
+    const html = parts.map((part) => (new Set(part.map((n) => shot.lines[n]!.cell?.[1])).size > 1 ? tableTemplate(shot.lines, part) : `<p data-lines="${writeNumbers(part)}"></p>`)).join('');
+    return parts.length > 1 ? `<div>${html}</div>` : html; // one element, so that a later shot can refer to it
   }).join('');
+}
+
+/** What all cells of a row, or all rows of a table, say about the time is said once. */
+function raiseTimes(parent: Parent): void {
+  for (const node of parent.childNodes) {
+    if (!isElement(node)) continue;
+    raiseTimes(node);
+    if (!TABLE.has(node.tagName)) continue;
+    const parts = node.childNodes.filter(isElement).filter((c) => c.childNodes.length > 0);
+    for (const name of ['data-t-start', 'data-t-end']) {
+      const value = parts[0] && attr(parts[0], name);
+      if (value === undefined || attr(node, name) !== undefined || !parts.every((c) => attr(c, name) === value)) continue;
+      for (const c of parts) setAttr(c, name, null);
+      node.attrs.push({ name, value });
+    }
+  }
 }
 
 export interface FillOptions {
@@ -301,7 +348,8 @@ export function fillTemplate(template: string, shot: ShotContent, { referenced, 
   const nameDocs = (parent: Parent): { doc: number | null; el: Parent } | null => {
     if (docOf.has(parent)) return { doc: docOf.get(parent)!, el: parent };
     const parts = parent.childNodes.flatMap((c) => (isElement(c) ? nameDocs(c) ?? [] : []));
-    if (parts.length <= 1) return parts[0] ?? null;
+    // A row outside of its table is no row.
+    if (parts.length <= 1) return parts[0] && isElement(parent as Node) && TABLE.has((parent as Element).tagName) ? { doc: parts[0].doc, el: parent } : parts[0] ?? null;
     if (parent !== root && parts.every((p) => p.doc === parts[0]!.doc)) return { doc: parts[0]!.doc, el: parent };
     for (const { doc, el } of parts) if (doc !== null && isElement(el as Node)) setAttr(el as Element, 'data-doc', String(doc));
     return { doc: null, el: parent };
@@ -315,6 +363,7 @@ export function fillTemplate(template: string, shot: ShotContent, { referenced, 
     img.attrs.push({ name: 'src', value: image.asset }, { name: 'alt', value: image.alt }, ...timesOf(image, shot));
     append(root, img);
   }
+  raiseTimes(root);
   const html = serialize(root);
   assertValidHtml(html);
   return html;

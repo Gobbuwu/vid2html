@@ -62,6 +62,8 @@ const lineSchema = z.strictObject({
   box,
   /** Columns before the text; only in a document of the kind `code`. */
   indent: z.int().positive().optional(),
+  /** In a table: its row and its column. A table starts with row 0; its lines follow each other, row by row. */
+  cell: z.tuple([index, index]).optional(),
   /** Set if the line was seen to appear or go away while its place in the document was on the screen. */
   from: seconds.optional(),
   to: seconds.optional(),

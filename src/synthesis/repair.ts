@@ -15,6 +15,8 @@ export interface PagePart {
   content: string;
   /** Declarations for the <section> itself. */
   style: string;
+  /** Who chose the elements: the model, or the template of the compiler. */
+  by?: 'model' | 'template';
 }
 
 /** One of the worst places of a shot. */

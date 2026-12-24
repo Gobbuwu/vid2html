@@ -27,11 +27,13 @@ vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-lo
 - Decode H.264, HEVC, and AV1 video streams into VRAM NV12 via Media Foundation NVDEC.
 - Extract 4x4 optical flow vectors via `nvofapi64.dll` (D3D11) to detect shot cuts, UI state transitions, and active dirty-region bounding boxes.
 - Automatically classify each shot into `2d_structured` (screencast, slide, chart, 2D motion) or `live_action` (talking head, real-world footage) using static-pixel persistence and flow entropy.
+- A keyframe of a `2d_structured` shot must not show two screens at once: the last picture of a shot is taken from before the fade to the next shot, a slow fade does not count as a still picture, and a shot that never holds still gives its calmest frame of the last second (since v1.3).
 
 ### FR-2: Local Vision Grounding & Audio Alignment (Stage 2)
 - Extract audio track without FFmpeg (`extractMp4AudioTrack()` or `yt-dlp` audio stream) and generate word-level timestamped transcript via local Whisper (`faster-whisper` / `whisper.cpp`).
 - Run local ONNX/TensorRT OCR on adaptive keyframes to extract verbatim text and bounding boxes (zero VLM text hallucination).
-- For `2d_structured` shots, read from the pixels, without a model, what the text does not say: the state of checkboxes (`checked`, `mixed`, `unchecked`), the shape that a drawing program shows as selected (a frame with handles at its corners), and the one item of a list or menu that is highlighted (since v1.1).
+- For `2d_structured` shots, read from the pixels, without a model, what the text does not say: the state of checkboxes (`checked`, `mixed`, `unchecked`), the shape that a drawing program shows as selected (a frame with handles at its corners), and the one item of a list or menu that is highlighted (since v1.1). Cells of a table, buttons, icons and arrows are not states: a box needs a label at its side, and at least one other sign (a tick, or a group of three empty boxes).
+- For `2d_structured` shots, find tables by the places of the OCR lines and read them row by row. Each line of a table has its `cell` (row, column) in `scene-ir.json` (since v1.3).
 - For `2d_structured` shots in which a person writes on a board that fills the picture, keep one full `.webp` picture of each finished board (before it is wiped, and at the end) instead of the OCR of the handwriting. Clearly printed text, such as a name that is faded in, stays text.
 - For `2d_structured` shots, extract UI widget hierarchy (local OmniParser / lightweight detector) and fit CSS `cubic-bezier()` easing curves from Stage 1 optical flow vectors.
 
@@ -40,6 +42,8 @@ vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-lo
   - **For `2d_structured` shots:** Semantic DOM (`<header>`, `<nav>`, `<main>`, `<code>`, `<table>`, `<svg>`) with exact verbatim OCR text and `data-t-start` / `data-t-end` attributes.
   - **For `live_action` shots:** Compact `<section data-scene="live" data-t-start="..." data-t-end="...">` containing aligned transcript, on-screen OCR, dense semantic description, and `<img>` references to `assets/*.webp`.
 - The compiler writes the states of FR-2 itself, after the content of the shot, as `class="state"` with `data-t-start` / `data-t-end`: a table with ☑, ☐, ⊟ and `?` (not recognized) for checkboxes, and `Selected: …` or `Highlighted: …` lines. They do not count as OCR text in Stage 4 and are hidden for the SSIM.
+- Tables of FR-2 become `<table>`, with an empty `<td>` where nothing was read.
+- Spend as few tokens as possible on markup (since v1.3): a row of `live_action` shots is one `<section class="shots">`, in which each picture has the start time of its shot and what follows belongs to it; a shot on which nothing was read or said has no section, except at the end of the video; `index.html` leaves out what HTML makes optional (end tags such as `</td>` and `</li>`, quotes around simple values, empty `alt`). The parsed document has the same elements, text and times as with them.
 - Enforce a strict HTML validator that rejects any `<script>` tags, inline JS handlers, or base64 data URIs before Stage 4.
 
 ### FR-4: Closed-Loop GPU Verification & Surgical Repair (Stage 4)

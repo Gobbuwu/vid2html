@@ -78,3 +78,22 @@
 - [x] **T6.4** Scale the time limit of a command in Stage 4 with the size of the page.
   - `commandLimitMs()` in `src/verify/stage4.ts`: 15 s, and 1 s more for each 10 kB of HTML (it was always 15 s). The page of the 4.5-hour video (1.8 MB) gets 197 s; it loads in 19 s, and its text is collected in 23 s.
   - Stage 3 and 4 on the saved results of that video: 306 s, 1,461 shots and 2,673 pictures compared, F1 0.9987 between the page and the OCR text, 559 MiB of graphics memory, no blocked requests. 96 shots reach an SSIM of 0.88.
+
+## Phase 7: v1.3, Accuracy & Compactness
+- [x] **T7.1** Cut the HTML markup, and leave out screens without content.
+  - `src/synthesis/compact.ts` writes only the markup that HTML needs. `pageSections()` in `page.ts` puts a row of live shots in one section and leaves out empty shots. The rules are in FR-3 of `spec.md`.
+  - Tokens: the 4.5-hour video 873,452 to 678,140 (-22%; with the tokenizer of Whisper 723,461 to 603,031, -17%), five varied videos 105,497 to 84,644 (-20%), the ten benchmark clips 29,174 to 27,270 (-7%; they are mostly text). These numbers include T7.2 to T7.4. Markup is now 45% of the tokens of the long page (it was 56%), and it has 2,044 sections (3,584).
+  - A shot that only shows an earlier screen again keeps its section with `data-see`, because it says when the screen was there.
+  - `seek-runtime.js` is unchanged. If a section without `data-t-end` ended where the next one begins, 3 to 4% more could go; that would need a change of that file and its audit.
+- [x] **T7.2** Read tables row by row, and write them as `<table>`.
+  - `ml_worker/tables.py`: rules on the places of the OCR lines. Code, running text side by side and numbered lists are not tables. `scene-ir.json` has an optional `cell` for a line; the version stays 3. To get tables for a video that was compiled before, delete its `scene-ir.json`.
+  - 82 tables in the 4.5-hour video. A sample of 22 was read: price lists and income statements are right; a few are panels of a program or a calendar, which are no real tables but lose no text.
+- [x] **T7.3** Stop table cells, buttons and icons from giving false states.
+  - In the 4.5-hour video: "selected" 513 to 2, "unchecked" 231 to 22, "checked" 85 to 60. The states of the ten benchmark clips are the same as before.
+  - Still wrong now and then: a highlighted table cell or value (about 10 in the 4.5-hour video). Some empty boxes with very little contrast are missed.
+- [x] **T7.4** Take no keyframes in the middle of a fade.
+  - `fadeStart()` in `src/ingest/scene-gate.ts` finds the end of a shot in which the change grows and stays high. It counts as a fade only if the last picture is a mix of the one before and the next shot; a page that slides in keeps its picture. In the 4.5-hour video, 65 last pictures of a shot moved to before the fade or were left out. The ten clips have the same keyframes as before.
+  - To get the new keyframes for a video that was compiled before, delete its `telemetry.json` and `scene-ir.json`.
+- [x] **T7.5** Repeat the checks.
+  - `npm run bench -- --fresh` without a model: all limits hold (at most 5,318 tokens per minute, at least 18.0x fewer than one picture per second, F1 1.0, at most 2.7 s for the check, no leaks). The 4.5-hour page: F1 1.0 (it was 0.9987), 289 s for Stage 3 and 4; 82 of 1,461 shots reach an SSIM of 0.88 (96 before).
+  - The 70 questions of T5.3 were not asked again. The pages of the ten clips have the same words, states and pictures as those of v1.1, so what was in them to answer with is still there.

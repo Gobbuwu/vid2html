@@ -82,7 +82,7 @@ describe('Stage 4', () => {
     expect(report.shots[0]!.ssim).toBeGreaterThan(0.95);
     expect(report.shots[0]!.firstSsim).toBeLessThan(0.3);
     expect(parts[1]!.style).toBe('background:#1e1e1e;color:#fff');
-    expect(page()).toContain('style="background:#1e1e1e;color:#fff"');
+    expect(page()).toContain('style=background:#1e1e1e;color:#fff');
   });
 
   it('takes back repairs that do not help or hide the text, and asks no more often than allowed', async () => {

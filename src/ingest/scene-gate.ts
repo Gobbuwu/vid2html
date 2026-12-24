@@ -170,6 +170,13 @@ const SETTLE = 0.3; // seconds without change before the new state counts as set
 const MIN_GAP = 2; // seconds between keyframes of one 2D shot
 const MAX_GAP = 5; // ... while the picture never settles
 const LIVE_SPAN = 10; // seconds of live action per keyframe
+/** Mean luma steps between two pictures. A slow fade changes each pixel too little to count in one frame, but it adds up. */
+const DRIFT = 1;
+const FADE = 1.2; // the longest seconds that a fade to the next shot is looked for
+/** A fade starts where the change grows by this much and stays there. */
+const FADE_RISE = 1.7;
+/** In a fade, at most this share of the change is something else than the next shot shining through. With motion or a new text it is more. */
+const FADE_REST = 0.25;
 
 /** A mouse cursor touches up to 4 tiles, and leaves the ones where it was. */
 const CURSOR = 4;
@@ -224,6 +231,44 @@ function pickLive(frames: FrameStats[], s: Shot, shot: number): KeyframePick[] {
   });
 }
 
+/** Whether picture c is a mix of the pictures a and b. */
+function isMix(a: Uint8Array, b: Uint8Array, c: Uint8Array): boolean {
+  let [ab, bb, change, rest] = [0, 0, 0, 0];
+  for (let k = 0; k < a.length; k++) {
+    ab += (c[k]! - a[k]!) * (b[k]! - a[k]!);
+    bb += (b[k]! - a[k]!) ** 2;
+  }
+  if (bb === 0) return false;
+  const share = ab / bb;
+  for (let k = 0; k < a.length; k++) {
+    change += Math.abs(c[k]! - a[k]!);
+    rest += Math.abs(c[k]! - a[k]! - share * (b[k]! - a[k]!));
+  }
+  return rest <= FADE_REST * change;
+}
+
+/** The first frame of the fade in which the frames [first, end) end, or `end` if they do not end in one. */
+function fadeStart(frames: FrameStats[], first: number, end: number): number {
+  const from = Math.max(first + 1, end - Math.round(FADE / frameInterval(frames.slice(first, end))));
+  const starts = (['changed', 'l1'] as const).map((key) => {
+    const least = key === 'l1' ? DRIFT : 0.05;
+    let tail = Infinity;
+    let start = end;
+    for (let i = end - 1; i >= from; i--) {
+      tail = Math.min(tail, frames[i]![key]);
+      if (tail < least) break;
+      // One frame can be a cut that is too near to another one.
+      if (end - i >= 3 && tail >= FADE_RISE * median(frames.slice(Math.max(first, i - 6), i).map((f) => f[key]))) start = i;
+    }
+    return start;
+  });
+  const start = Math.min(...starts);
+  if (start === end) return end;
+  // A page that slides in or a zoom also changes much until the cut, but its last picture is worth keeping.
+  const mixed = [1, 3, 5].some((k) => end + k < frames.length && isMix(frames[start - 1]!.thumbnail, frames[end + k]!.thumbnail, frames[end - 1]!.thumbnail));
+  return mixed ? start : end;
+}
+
 function pick2d(frames: FrameStats[], s: Shot, shot: number, picks: KeyframePick[], screens: number[], insets?: Insets): void {
   const maskOf = (i: number): Uint8Array | null => insets?.maskAt(frames[i]!.time) ?? null;
   const changedAt = (i: number): number => {
@@ -231,32 +276,48 @@ function pick2d(frames: FrameStats[], s: Shot, shot: number, picks: KeyframePick
     const { changed, changedTiles } = frames[i]!;
     return mask ? changedTiles.reduce((a, c, k) => (mask[k] ? a : a + c), 0) / (255 * mask.length) : changed;
   };
+  /** How much the picture is another one than at frame a, also if no step between them was large. */
+  const drift = (a: number, b: number): number => {
+    const mask = maskOf(b);
+    const [x, y] = [frames[a]!.thumbnail, frames[b]!.thumbnail];
+    let [sum, n] = [0, 0];
+    for (let k = 0; k < x.length; k++) if (!mask?.[k]) { sum += Math.abs(x[k]! - y[k]!); n++; }
+    return n > 0 ? sum / n : 0;
+  };
   const same = (a: number, b: number): boolean => sameContent(frames[a]!, frames[b]!, maskOf(a), maskOf(b));
   let last: number | null = null; // frame of this shot's latest pick
   let before: number | null = null; // ... and of the one before it
-  const pick = (frame: number, reason: KeyframeReason): void => {
+  let pickedAt = -Infinity; // when the latest pick was made; its frame can be a calmer one from just before
+  const pick = (frame: number, reason: KeyframeReason, now = 0): void => {
     if (last !== null && same(last, frame)) return;
     const repeats = screens.findLast((k) => same(picks[k]!.frame, frame));
     if (repeats === undefined) screens.push(picks.length);
     picks.push({ frame, shot, reason, ...(repeats === undefined ? {} : { repeats }) });
     before = last;
     last = frame;
+    pickedAt = now;
   };
-  let quietSince = frames[s.first]!.time;
+  let quietFrom = s.first;
   let settledAt = -Infinity; // the last time the picture was still
   for (let i = s.first; i < s.end; i++) {
     const { time } = frames[i]!;
-    if (i > s.first && changedAt(i) >= QUIET) quietSince = time;
-    const gap = last === null ? Infinity : time - frames[last]!.time;
-    const settled = time - quietSince >= SETTLE;
+    if (i > s.first && (changedAt(i) >= QUIET || drift(quietFrom, i) > DRIFT)) quietFrom = i;
+    const gap = time - pickedAt;
+    const settled = time - frames[quietFrom]!.time >= SETTLE;
     if (settled) settledAt = time;
-    if (settled && gap >= MIN_GAP) pick(i, 'settled');
-    else if (last === null ? time - s.startTime >= MIN_GAP : Math.min(gap, time - settledAt) >= MAX_GAP) pick(i, 'interval');
+    if (settled && gap >= MIN_GAP) pick(i, 'settled', time);
+    else if (last === null ? time - s.startTime >= MIN_GAP : Math.min(gap, time - settledAt) >= MAX_GAP) {
+      // The calmest picture of the last second, because the screen may be changing to another one right now.
+      let calm = i;
+      for (let k = i - 1; k > Math.max(s.first, last ?? 0) && time - frames[k]!.time < 1; k--) if (frames[k]!.l1 < frames[calm]!.l1) calm = k;
+      pick(calm, 'interval', time);
+    }
   }
-  // The last picture before the shot ends, but not one that is already part of a transition.
-  let final = s.end - 1;
-  for (let i = s.end - 1; i > s.first && frames[s.end - 1]!.time - frames[i]!.time < 0.5; i--) {
-    if (changedAt(i) < QUIET) { final = i; break; }
+  // The last picture before the shot ends, but not one that is already part of a transition, where two pictures mix.
+  const end = fadeStart(frames, s.first, s.end);
+  let final = end - 1;
+  for (let i = end - 1; i > s.first && frames[end - 1]!.time - frames[i]!.time < 0.5; i--) {
+    if (changedAt(i) < QUIET && drift(Math.max(s.first, i - 3), i) <= DRIFT) { final = i; break; }
   }
   // It can be just before the latest pick, if the end of the shot moves. Keyframes have to be in the order of their times.
   let late: KeyframePick | null = null;

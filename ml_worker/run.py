@@ -448,7 +448,7 @@ def document_json(doc: merge.Document) -> dict:
         start, end = merge.lifetime(doc, d)
         lines.append({
             "text": text, "box": rounded((d.x, d.y, d.w, d.h)),
-            **({"indent": indent} if indent > 0 else {}),
+            **({"indent": indent} if indent > 0 else {}), **({"cell": list(d.cell)} if d.cell and kind == "text" else {}),
             **({"from": start} if start is not None else {}), **({"to": end} if end is not None else {}),
             **({"cut": True} if cut else {}), **({"confidence": round(confidence, 2)} if confidence < 0.9 else {}),
         })
@@ -500,17 +500,17 @@ def main() -> None:
     assets.mkdir(exist_ok=True)
 
     # The same input and the same code give the same results.
-    code_files = [Path(__file__).with_name(f"{name}.py").read_bytes() for name in ("boards", "checkpoint", "merge", "models", "run", "states")]
+    code_files = [Path(__file__).with_name(f"{name}.py").read_bytes() for name in ("boards", "checkpoint", "merge", "models", "run", "states", "tables")]
     steps = Checkpoint(args.out / "checkpoint", hashlib.sha256(b"\0".join([source, repr((audio, chosen)).encode(), *code_files])).hexdigest())
 
     for f in list(assets.iterdir()):
-        if re.fullmatch(r"(board|icon|image|inset|keyframe)-\d+\.webp", f.name):
+        if re.fullmatch(r"(board|icon|image|inset|k|keyframe)-\d+\.webp", f.name):
             f.unlink()  # an earlier run; the pictures come last and take seconds, so they have no checkpoint
     saved: dict[str, int] = {}
 
     def save(image: Image.Image, kind: str) -> str:
         saved[kind] = saved.get(kind, 0) + 1
-        name = f"{kind}-{saved[kind]:04d}.webp"
+        name = f"{kind}-{saved[kind]}.webp"  # short, because the page names thousands of them
         image.save(assets / name, "WEBP", quality=80, method=4)
         return f"assets/{name}"
 
@@ -662,7 +662,7 @@ def main() -> None:
     whole: dict[str, str] = {}
     for k in keyframes:
         if shots[k["shot"]]["class"] == "live_action" and k["file"] not in whole:
-            whole[k["file"]] = save(picture(k["file"]), "keyframe")
+            whole[k["file"]] = save(picture(k["file"]), "k")
     pictures: list[tuple[merge.Box, str]] = []
 
     def inset_json(shot: int, inset: dict) -> dict:

@@ -45,9 +45,10 @@ export const textOfShot = (shot: ShotContent): string => shot.lines.map((l) => l
  * page. Speech, states and descriptions are not text of the screen; copies of earlier documents belong to their first shot.
  * Text that nobody could read does not count: otherwise a repair could hide the text to look more like the video.
  */
-export const collectText = (shots: { section: number; times: number[] }[]): string => `(() => {
+export const collectText = (shots: { section: number | null; times: number[] }[]): string => `(() => {
   const sections = document.querySelectorAll('section[data-scene]');
   return ${JSON.stringify(shots)}.map(({ section, times }) => {
+    if (section === null) return '';
     const nodes = [];
     const walker = document.createTreeWalker(sections[section], NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.data.trim() !== '' && !n.parentElement.closest('.speech,.state,figcaption,[data-seen]')) nodes.push(n);

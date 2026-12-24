@@ -1,6 +1,6 @@
 import type { SceneIR } from '../ir/schema.js';
 import { defaultTemplate, fillTemplate, FragmentError } from './fragment.js';
-import { pageHtml, sectionHtml, videoTitle } from './page.js';
+import { pageHtml, pageSections, videoTitle } from './page.js';
 import type { PagePart } from './repair.js';
 import { projectScenes, type ShotContent } from './project.js';
 import { buildPrompt, buildRetry, type PromptPictures } from './prompts.js';
@@ -35,6 +35,8 @@ export interface SynthesizeOptions {
 
 export interface Page {
   html: string;
+  /** For each shot, the number of its section in the page, from 0; null if it has none, because nothing was recognized in it. */
+  sectionOf: (number | null)[];
   /** An estimate; see tokens.ts. */
   tokens: number;
   tokensPerMinute: number;
@@ -57,9 +59,12 @@ export const shotsForModel = (ir: SceneIR): Set<number> =>
   new Set(projectScenes(ir).filter((s) => (s.class === 'live_action' || s.diagram) && canAsk(s)).map((s) => s.index));
 
 export function assemblePage(ir: SceneIR, parts: PagePart[]): Page {
-  const html = pageHtml(ir, parts.map((p) => sectionHtml(p.shot, p.content, p.style)));
+  const sections = pageSections(parts);
+  const html = pageHtml(ir, sections.map((s) => s.html), { described: parts.some((p) => p.shot.class === 'live_action' && p.by === 'model') });
+  const sectionOf: (number | null)[] = parts.map(() => null);
+  sections.forEach(({ shots }, n) => shots.forEach((s) => { sectionOf[s] = n; }));
   const tokens = estimateTokens(html);
-  return { html, tokens, tokensPerMinute: Math.round(tokens / Math.max(1, ir.video.duration / 60)) };
+  return { html, sectionOf, tokens, tokensPerMinute: Math.round(tokens / Math.max(1, ir.video.duration / 60)) };
 }
 
 const ATTEMPTS = 2;
@@ -102,7 +107,7 @@ export async function synthesize(ir: SceneIR, { vlm, only, onLost, picture, styl
         }
       }
     }
-    parts.push({ shot, content: content ?? fillTemplate(defaultTemplate(shot), shot, options), style: shot.class === 'live_action' ? '' : style?.(shot) ?? '' });
+    parts.push({ shot, content: content ?? fillTemplate(defaultTemplate(shot), shot, options), style: shot.class === 'live_action' ? '' : style?.(shot) ?? '', by: report.by });
     reports.push(report);
     onShot?.(report, shots.length);
   }

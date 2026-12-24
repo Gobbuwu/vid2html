@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findCuts, gateScenes, liveScore, pickKeyframes, type Shot } from '../../src/ingest/scene-gate.js';
+import { findCuts, gateScenes, liveScore, pickKeyframes, type KeyframePick, type Shot } from '../../src/ingest/scene-gate.js';
 import { InsetFinder } from '../../src/ingest/insets.js';
 import type { FrameStats, Grid } from '../../src/ingest/tiles.js';
 
@@ -108,6 +108,40 @@ describe('pickKeyframes', () => {
     ));
     expect(picks.map((p) => [p.shot, p.repeats])).toEqual([[0, undefined], [0, undefined], [1, undefined], [2, 1], [3, 2], [4, 0]]);
     expect(picks.slice(0, 2).map((p) => p.frame)).toEqual([58, 60]);
+  });
+
+  /** Tiles 0-39 have the first text, and 50-89 the second; at `mix` 0..1 of a fade each is there in part. */
+  const faded = (mix: number): Uint8Array => new Uint8Array(100).map((_, k) => Math.round(40 * (k < 40 ? 1 - mix : k >= 50 && k < 90 ? mix : 0)));
+
+  it('takes the last picture of a shot from before the fade to the next one, and keeps new content', () => {
+    // A page scrolls slowly for 1.5 s, so it is never still. In the last 12 frames the picture changes more and more to another one.
+    const [n, change] = [1.5 * FPS, 12];
+    const page = (k: number): number => (k % 7 < 3 ? 40 : 90);
+    const next = (k: number): number => (k % 5 < 2 ? 200 : 60);
+    const other = (k: number): number => (k < 50 ? 230 : 20);
+    const lastOf = (to: (k: number) => number): KeyframePick => {
+      const mix = (i: number): number => Math.max(0, i - (n - change) + 1) / (change + 1);
+      const frames = clip({
+        seconds: 1.5, base: { ...UI, changed: 0.05, l1: 1.2 }, luma: 0, each: (i) => (i >= n - change ? { changed: 0.4, l1: 6 } : {}),
+        tiles: (i) => ({ hardTiles: faded(mix(i)), thumbnail: new Uint8Array(100).map((_, k) => page(k) + mix(i) * (to(k) - page(k))) })
+      }, { seconds: 3, base: UI, luma: 0, tiles: () => ({ thumbnail: new Uint8Array(100).map((_, k) => next(k)) }) });
+      return pick(frames).filter((p) => p.shot === 0).at(-1)!;
+    };
+    expect(lastOf(next)).toEqual({ frame: n - change - 1, shot: 0, reason: 'final' }); // the next shot shines through
+    expect(lastOf(other)).toEqual({ frame: n - 1, shot: 0, reason: 'final' }); // something that the next shot does not show
+  });
+
+  it('does not take a slow fade for a still picture', () => {
+    // Each step is too small to count as a change. The new text is there after 2 s.
+    const mix = (i: number): number => Math.min(1, Math.max(0, i - 60) / 60);
+    const picks = pick(clip({ seconds: 8, base: UI, luma: (i) => 40 + Math.round(100 * mix(i)), tiles: (i) => ({ hardTiles: faded(mix(i)) }) }));
+    expect(picks.map((p) => p.reason)).toEqual(['settled', 'settled']);
+    expect(picks[1]!.frame).toBeGreaterThanOrEqual(119);
+  });
+
+  it('takes the calmest frame of the last second of a screen that never settles', () => {
+    const frames = clip({ seconds: 4, base: { ...UI, changed: 0.05, l1: 2 }, luma: (i) => 40 + 2 * (i % 60), each: (i) => (i === 45 ? { l1: 0.5 } : {}) });
+    expect(pick(frames)[0]).toEqual({ frame: 45, shot: 0, reason: 'interval' });
   });
 
   it('takes the calmest frame of every 10 s of live action', () => {

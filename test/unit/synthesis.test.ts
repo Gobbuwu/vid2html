@@ -2,6 +2,7 @@ import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { parseSceneIR, type SceneIR } from '../../src/ir/schema.js';
 import { assetsOf } from '../../src/synthesis/bundle.js';
+import { compactHtml } from '../../src/synthesis/compact.js';
 import { fillTemplate } from '../../src/synthesis/fragment.js';
 import { projectScenes } from '../../src/synthesis/project.js';
 import { buildPrompt } from '../../src/synthesis/prompts.js';
@@ -25,6 +26,24 @@ function mockVlm(...answers: string[]): Vlm & { asked: ChatMessage[][] } {
 const only = (ir: SceneIR, shot: number) => projectScenes(ir)[shot]!;
 const fill = (template: string, shot = 1): string => fillTemplate(template, only(sampleIR(), shot), { referenced: new Set([0, 1]) });
 const words = (s: string): string => s.replace(/\s+/g, ' ');
+
+/** What the page shows at a time, without what is said. */
+async function player(html: string): Promise<(t: number) => string> {
+  const { default: fs } = await import('node:fs');
+  const dom = new JSDOM(html, { runScripts: 'outside-only' });
+  dom.window.eval(fs.readFileSync(new URL('../../src/runtime/seek-runtime.js', import.meta.url), 'utf8'));
+  return (t) => {
+    (dom.window as unknown as { seek(t: number): void }).seek(t);
+    const { document } = dom.window;
+    const gone = new Set([...document.querySelectorAll('[hidden],.speech')]);
+    for (const e of document.querySelectorAll('.shots>*')) if (dom.window.getComputedStyle(e).display === 'none') gone.add(e);
+    const copy = document.body.cloneNode(true) as HTMLElement;
+    const [all, copies] = [[...document.body.querySelectorAll('*')], [...copy.querySelectorAll('*')]];
+    all.forEach((e, i) => { if (gone.has(e)) copies[i]!.remove(); });
+    copy.querySelectorAll('img').forEach((i) => i.replaceWith(`[${/[^/]*(?=\.webp)/.exec(i.src)?.[0]}]`));
+    return words(copy.textContent!).trim();
+  };
+}
 
 it('the sample is a correct scene-ir.json', () => {
   expect(parseSceneIR(JSON.stringify(sampleIR()))).toEqual(sampleIR());
@@ -76,7 +95,7 @@ describe('fillTemplate', () => {
   it('puts the verbatim text in, with its indentation and times', () => {
     expect(fill(GOOD_2D)).toBe('<nav data-t-end="20" data-doc="0">File Edit View</nav><main><pre><code data-t-end="30" data-doc="1">function can(user) {\n'
       + '<span data-t-end="20">  return "&lt;script&gt;alert(1)&lt;/script&gt;" &amp;&amp; user.a &lt; 3\n</span><span data-t-start="20">  return user.role === "admin"\n</span>}</code></pre>'
-      + '<table><tbody><tr data-t-start="30"><td>Role</td><td>Rights</td></tr></tbody></table></main><img src="assets/inset-0001.webp" alt="camera picture in the corner">');
+      + '<table data-t-start="30"><tbody><tr><td>Role</td><td>Rights</td></tr></tbody></table></main><img src="assets/inset-0001.webp" alt="camera picture in the corner">');
   });
 
   it('adds the lines that the model left out, and takes no line twice', () => {
@@ -140,10 +159,10 @@ describe('synthesize', () => {
     // The third shot shows one text only, so there is nothing to ask.
     expect(shots).toEqual([0, 1, 2].map((shot) => ({ shot, by: shot < 2 ? 'model' : 'template', refused: [] })));
     expect(vlm.asked).toHaveLength(2);
-    expect(html).toContain('<section data-scene="live" data-t-start="0" data-t-end="10">\n<p>A person at a desk.</p><img src="assets/keyframe-0001.webp" alt="A desk" data-t-end="5"><img src="assets/keyframe-0002.webp" alt="" data-t-start="5">\n<p class="speech" data-t-start="0.5">Hello there. Now the code.</p>\n</section>');
-    expect(html).toContain('<section data-scene="2d" data-t-start="40" data-t-end="60" data-see="0 1">');
-    expect(html).toContain('<main><pre><code data-t-end="30" data-doc="1">function can(user) {\n<span data-t-end="20">  return');
-    expect(html).toContain('<p data-t-start="30">Role\nRights</p>');
+    expect(html).toContain('<section data-scene=live data-t-start=0 data-t-end=10>\n<p>A person at a desk.</p><img src=assets/keyframe-0001.webp alt="A desk" data-t-end=5><img src=assets/keyframe-0002.webp data-t-start=5>\n<p class=speech data-t-start=0.5>Hello there. Now the code.\n</section>');
+    expect(html).toContain('<section data-scene=2d data-t-start=40 data-t-end=60 data-see="0 1">');
+    expect(html).toContain('<main><pre><code data-t-end=30 data-doc=1>function can(user) {\n<span data-t-end=20>  return');
+    expect(html).toContain('<p data-t-start=30>Role\nRights');
   });
 
   it.each<[string, string, RegExp]>([
@@ -212,20 +231,11 @@ describe('synthesize', () => {
 
   it('works with seek(): the page shows what the screen showed', async () => {
     const { html } = await synthesize(sampleIR(), { vlm: mockVlm(GOOD_LIVE, GOOD_SCREEN) });
-    const { default: fs } = await import('node:fs');
-    const dom = new JSDOM(html, { runScripts: 'outside-only' });
-    dom.window.eval(fs.readFileSync(new URL('../../src/runtime/seek-runtime.js', import.meta.url), 'utf8'));
-    const { document } = dom.window;
-    const at = (t: number): string => {
-      (dom.window as unknown as { seek(t: number): void }).seek(t);
-      const copy = document.body.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll('[hidden],.speech').forEach((e) => e.remove());
-      return words(copy.textContent!).trim();
-    };
-    expect(at(3)).toBe('A person at a desk.');
-    expect(at(15)).toBe('File Edit Viewfunction can(user) { return "<script>alert(1)</script>" && user.a < 3 }');
-    expect(at(25)).toBe('function can(user) { return user.role === "admin" }');
-    expect(at(35)).toBe('Role Rights');
+    const at = await player(html);
+    expect(at(3)).toBe('A person at a desk.[keyframe-0001]');
+    expect(at(15)).toBe('File Edit Viewfunction can(user) { return "<script>alert(1)</script>" && user.a < 3 }[inset-0001]');
+    expect(at(25)).toBe('function can(user) { return user.role === "admin" }[inset-0001]');
+    expect(at(35)).toBe('Role Rights[inset-0001]');
     expect(at(60)).toBe('File Edit Viewfunction can(user) { return user.role === "admin" } export default can'); // the editor again, and a new line
   });
 });
@@ -237,7 +247,7 @@ describe('ticked boxes and selected items', () => {
   const statesIn = async (states: State[], vlm?: Vlm): Promise<string[]> => {
     const { html } = await synthesize({ ...sampleIR(), states }, vlm ? { vlm } : {});
     expect(validateHtml(html, { allowCompilerScripts: true }).violations).toEqual([]);
-    return [...new JSDOM(html).window.document.querySelectorAll('.state')].map((e) => e.outerHTML);
+    return [...new JSDOM(html).window.document.querySelectorAll('.state')].map((e) => e.outerHTML.replace(/\n(?=<\/p>)/, ''));
   };
 
   it('are a table with a mark in each cell, and ? where none was recognized', async () => {
@@ -266,7 +276,7 @@ describe('ticked boxes and selected items', () => {
     const states: State[] = [{ state: 'selected', label: 'ABAC', box, keyframes: [2] }];
     expect(await statesIn(states, mockVlm(GOOD_LIVE, GOOD_SCREEN))).toEqual(await statesIn(states));
     const { html } = await synthesize(sampleIR());
-    expect(html).not.toMatch(/class="state"|☑/);
+    expect(html).not.toMatch(/class="?state|☑/);
   });
 });
 
@@ -356,3 +366,86 @@ function longIR(): SceneIR {
     }
   };
 }
+
+describe('compactHtml', () => {
+  /** The space between two blocks may move to the end of the first. */
+  const body = (html: string): string => new JSDOM(`<!DOCTYPE html><body>${html}`).window.document.body.innerHTML.replace(/\n<\/p>/g, '</p>\n');
+
+  it.each([
+    '<p>a</p><p>b</p>', '<p>a</p><span>b</span>', '<p>a</p> text', '<p>a</p>\n<div><p>b</p></div>\n<p>c</p>', '<p>a</p><table><tbody><tr><td>1</td><td></td></tr><tr><th>2</th></tr></tbody></table><p>b</p>',
+    '<table><thead><tr><td>1</td></tr></thead><tbody data-doc="1"><tr><td>2</td></tr></tbody></table>', '<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>', '<dl><dt>a</dt><dd>b</dd></dl>',
+    '<p title="a b" style="color:#fff" data-x="">1 &lt; 2 &amp;&amp; "3" &gt; 2 &nbsp; &amp;lt;</p>', '<pre><code>  a\n\n  b</code></pre>', '<img src="a.webp" alt="x y"><hr>', '<svg viewBox="0 0 9 9"><rect width="9"></rect><text x="1">a</text></svg>', '<button>a<p>b</p></button><p>c</p>'
+  ])('says the same with less: %s', (html) => {
+    expect(body(compactHtml(html))).toBe(body(html));
+    expect(compactHtml(html).length).toBeLessThanOrEqual(html.length);
+  });
+
+  it('leaves out end tags, simple quotes and empty alt texts', () => {
+    expect(compactHtml('<table data-doc="3"><tbody><tr><td>a</td><td>b</td></tr></tbody></table><p class="x">c</p><img src="assets/k-1.webp" alt="">'))
+      .toBe('<table data-doc=3><tr><td>a<td>b</table><p class=x>c</p><img src=assets/k-1.webp>');
+  });
+});
+
+describe('tables', () => {
+  const withTable = (cells: [string, number, number, { from?: number; to?: number }?][]): SceneIR => {
+    const ir = sampleIR();
+    ir.documents[2]!.lines = [{ text: 'Rights by role', box: [10, 0, 90, 20] }, ...cells.map(([text, r, c, time], i) => ({ text, box: [100 * c, 30 * r + i, 40, 20] as [number, number, number, number], cell: [r, c] as [number, number], ...time }))];
+    return ir;
+  };
+  const table = async (ir: SceneIR) => new JSDOM((await synthesize(ir)).html).window.document.querySelector('table')!;
+
+  it('are written row by row, with a cell for each empty place', async () => {
+    const ir = withTable([['Role', 0, 0], ['Read', 0, 1], ['Write', 0, 2], ['Viewer', 1, 0], ['yes', 1, 1], ['Editor of', 2, 0], ['a board', 2, 0], ['yes', 2, 2]]);
+    expect(parseSceneIR(JSON.stringify(ir)).documents[2]!.lines[1]!.cell).toEqual([0, 0]);
+    const got = await table(ir);
+    expect([...got.rows].map((r) => [...r.cells].map((c) => c.textContent))).toEqual([['Role', 'Read', 'Write'], ['Viewer', 'yes'], ['Editor of\na board', '', 'yes']]);
+    expect(got.previousElementSibling!.textContent).toBe('Rights by role');
+    // The whole text is there only from 30 s on; the table says it once.
+    expect(got.querySelectorAll('[data-t-start]')).toHaveLength(0);
+  });
+
+  it('are one element for later shots that show them again', async () => {
+    const ir = withTable([['Role', 0, 0], ['Read', 0, 1], ['Viewer', 1, 0], ['yes', 1, 1]]);
+    ir.documents[2]!.views.push({ keyframe: 5, x: 0, y: 0, scale: 1 });
+    const { html } = await synthesize(ir);
+    const { document } = new JSDOM(html).window;
+    expect(document.querySelectorAll('[data-doc="2"]')).toHaveLength(1);
+    expect(document.querySelector('[data-doc="2"]')!.textContent).toMatch(/Rights by role.*Role.*yes/s);
+    expect((await player(html))(50)).toMatch(/Rights by role.*Viewer/);
+    ir.documents[2]!.lines.shift();
+    expect(new JSDOM((await synthesize(ir)).html).window.document.querySelector('[data-doc="2"]')!.tagName).toBe('TABLE');
+  });
+});
+
+describe('the sections of the page', () => {
+  /** Live shots of 5 s each, then a 2D shot; `texts` are the lines read on each live shot. */
+  const live = (texts: string[]): SceneIR => {
+    const ir = sampleIR();
+    const n = texts.length;
+    ir.video.duration = 5 * n + 5;
+    ir.shots = [...texts.map((_, i) => ({ ...ir.shots[0]!, start: 5 * i, end: 5 * i + 5, keyframes: [i] })), { ...ir.shots[2]!, insets: [], start: 5 * n, end: 5 * n + 5, keyframes: [n] }];
+    ir.keyframes = [...texts.map((_, i) => ({ time: 5 * i + 2, shot: i, asset: `assets/k-${i + 1}.webp` })), { time: 5 * n + 1, shot: n, asset: null }];
+    ir.documents = texts.flatMap((text, i) => (text ? [{ kind: 'text' as const, lines: [{ text, box: [0, 0, 90, 20] as [number, number, number, number] }], views: [{ keyframe: i, x: 0, y: 0, scale: 1 }] }] : []));
+    ir.elements = []; ir.motions = [];
+    ir.transcript = { language: 'en', segments: [{ start: 1, end: 3, text: 'One.', words: [['One.', 1, 3]] }, { start: 5.2, end: 7, text: 'Two.', words: [['Two.', 5.2, 7]] }] };
+    return ir;
+  };
+
+  it('are one for a row of live shots, and none for a screen without anything', async () => {
+    const ir = live(['Kevin', '', 'Steve']);
+    ir.shots.push({ ...ir.shots[0]!, start: 20, end: 25, keyframes: [4] });
+    ir.keyframes.push({ time: 21, shot: 4, asset: 'assets/k-5.webp' });
+    const { html, sectionOf } = await synthesize(ir);
+    expect(html).toContain('<section class=shots data-scene=live data-t-start=0 data-t-end=15>\n<img src=assets/k-1.webp><p>Kevin<p class=speech data-t-start=1>One.</p>\n'
+      + '<img src=assets/k-2.webp data-t-start=5><p class=speech>Two.</p>\n<img src=assets/k-3.webp data-t-start=10><p>Steve\n</section>');
+    expect(html).toContain('<section class=shots data-scene=live data-t-start=20 data-t-end=25>\n<img src=assets/k-5.webp>\n</section>');
+    expect(html.match(/<section/g)).toHaveLength(2);
+    expect(sectionOf).toEqual([0, 0, 0, null, 1]);
+    expect(validateHtml(html, { allowCompilerScripts: true }).violations).toEqual([]);
+  });
+
+  it('show one shot of the row at a time', async () => {
+    const at = await player((await synthesize(live(['Kevin', '', 'Steve']))).html);
+    expect([1, 6, 12, 17].map(at)).toEqual(['[k-1]Kevin', '[k-2]', '[k-3]Steve', '']);
+  });
+});

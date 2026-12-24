@@ -152,7 +152,7 @@ export async function runStage4({ video, outDir, ir, parts, vlm, only, maxLoops 
 
   /** Renders these parts and compares the shots, pictures and text, and adds the work to `report`. Crops are for the next question. */
   const measure = async (page: PagePart[], shots: number[], withCrops: boolean, report: LoopReport): Promise<Map<number, Measured>> => {
-    const { html } = assemblePage(ir, page);
+    const { html, sectionOf } = assemblePage(ir, page);
     replacePage(outDir, html);
     const osr = await start(Buffer.byteLength(html));
     const began = performance.now();
@@ -173,13 +173,14 @@ export async function runStage4({ video, outDir, ir, parts, vlm, only, maxLoops 
       const sums = addSums(moments.map((m) => m.sums));
       const places: RepairPlace[] = [];
       let elements: ElementPlace[] = [];
-      if (withCrops && sums.windows > 0 && scoreOf(sums).ssim < MIN_SSIM) {
+      const section = sectionOf[shot]!;
+      if (withCrops && section !== null && sums.windows > 0 && scoreOf(sums).ssim < MIN_SSIM) {
         const worst = moments.filter((m) => m.sums.windows > 0).reduce((a, b) => (scoreOf(b.sums).ssim < scoreOf(a.sums).ssim ? b : a));
         const found = worstPlaces(worst.tiles, info);
         const { crops } = await osr.compare(worst.t, { masks: masksAt(ir, shot, worst.t), crops: found.map((p) => p.box) });
         frames++;
         const keyframe = ir.shots[shot]!.keyframes.findLast((k) => ir.keyframes[k]!.time <= worst.t) ?? ir.shots[shot]!.keyframes[0]!;
-        elements = placeElements(ir, keyframe, await osr.evaluate(collectElements(shot)) as PageElement[]);
+        elements = placeElements(ir, keyframe, await osr.evaluate(collectElements(section)) as PageElement[]);
         found.forEach((p, i) => {
           const place = { ...p, videoImage: Buffer.alloc(0), pageImage: Buffer.alloc(0) };
           places.push(place);
@@ -192,7 +193,7 @@ export async function runStage4({ video, outDir, ir, parts, vlm, only, maxLoops 
     report.frames += frames;
     report.seconds += (performance.now() - began) / 1000;
     report.decodeSeconds += decodeMs / 1000;
-    const texts = await osr.evaluate(collectText(shots.map((s) => ({ section: s, times: momentsOf(ir, s, Infinity) })))) as string[];
+    const texts = await osr.evaluate(collectText(shots.map((s) => ({ section: sectionOf[s]!, times: momentsOf(ir, s, Infinity) })))) as string[];
     shots.forEach((s, i) => { found.get(s)!.text = compareText(textOfShot(parts[s]!.shot), texts[i]!); });
     vramMiB = Math.max(vramMiB, osr.job.stats().reduce((sum, p) => sum + p.vramDedicatedMiB, 0));
     for (const request of (await osr.status()).blocked) blocked.add(request);

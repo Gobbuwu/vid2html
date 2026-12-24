@@ -17,6 +17,8 @@ export interface ScreenLine extends Span {
   indent: number;
   /** Index into `documents` of scene-ir.json. */
   doc: number;
+  /** Row and column, if it is in a table. */
+  cell?: [number, number] | undefined;
 }
 
 export interface ScreenBlock {
@@ -161,7 +163,7 @@ export function projectScenes(ir: SceneIR): ShotContent[] {
       const start = Math.max(span.start, line.from ?? 0);
       const end = Math.min(span.end, line.to ?? Infinity);
       const list = byShot.get(shot) ?? [];
-      const item: ScreenLine = { text: line.text, indent: line.indent ?? 0, doc, ...(start < end ? { start, end } : span) };
+      const item: ScreenLine = { text: line.text, indent: line.indent ?? 0, doc, ...(line.cell ? { cell: line.cell } : {}), ...(start < end ? { start, end } : span) };
       sources.set(item, line);
       list.push(item);
       byShot.set(shot, list);

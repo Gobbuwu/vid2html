@@ -12,6 +12,13 @@ export function spread<T>(items: readonly T[], count: number): T[] {
   return Array.from({ length: count }, (_, i) => items[Math.round((i * (items.length - 1)) / (count - 1))]!);
 }
 
+/** `#rgb` where that is nearly the same color, else `#rrggbb`. The eye and the SSIM see small steps better in dark colors. */
+function shortColor(rgb: readonly number[]): string {
+  const short = rgb.map((v) => Math.round(v / 17));
+  const isClose = short.every((s, i) => Math.abs(17 * s - rgb[i]!) <= 1 + 0.1 * rgb[i]!);
+  return `#${isClose ? short.map((s) => s.toString(16)).join('') : rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
 /**
  * CSS with the main color of a screen, and light text if it is dark. Without it a dark editor becomes black text on
  * white, which has next to nothing in common with the video. `masks` (x, y, width, height) are camera pictures.
@@ -37,7 +44,7 @@ export function screenStyle({ rgb, width, height }: Picture, masks: readonly (re
   const [r, g, b] = main.sum.map((v) => Math.round(v / main.n)) as [number, number, number];
   if (Math.min(r, g, b) >= 250) return ''; // the page is white anyway
   const dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
-  return `background:#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}${dark ? ';color:#ddd' : ''}`;
+  return `background:${shortColor([r, g, b])}${dark ? ';color:#ddd' : ''}`;
 }
 
 export interface Picture { rgb: Buffer; width: number; height: number }

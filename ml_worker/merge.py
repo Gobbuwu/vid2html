@@ -4,7 +4,7 @@ Keyframes of a scrolled page or a panned whiteboard overlap, and most of the tex
 This module finds how far the text moved between two keyframes, and collects the lines in documents: a document
 is one text in its own coordinates, and every keyframe that shows a part of it is a view with an offset and a scale.
 
-It uses the standard library only, and equal input gives equal output.
+It uses tables.py and the standard library only, and equal input gives equal output.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import lru_cache
 from statistics import median
+
+from tables import find_tables
 
 # An editor repeats up to this many lines at its top, such as the head of the function that is scrolled.
 STICKY = 5
@@ -86,6 +88,7 @@ class DocLine:
     start: float | None = None  # in a flow: when it was added and removed, if that was seen
     end: float | None = None
     rows: int = 1  # in a flow: how many rows below the line above it stands
+    cell: tuple[int, int] | None = None  # in a table: its row and its column; the first line of a table is in row 0
 
     @property
     def cy(self) -> float:
@@ -157,6 +160,17 @@ def split_bars(lines: list[Line]) -> tuple[list[Line], list[Line]]:
                 bars += row
     ids = {id(p) for p in bars}
     return [p for p in lines if id(p) not in ids], bars
+
+
+def split_tables(lines: list[Line]) -> tuple[list[list[Line]], list[Line]]:
+    """Takes the tables out, which split_columns() would cut between their columns."""
+    joined = join_rows(lines)
+    tables = [[joined[i] for i in sorted(t.cells)] for t in find_tables(joined)]
+    if not tables:
+        return [], lines
+    ids = {id(p) for t in tables for p in t}
+    kept = {id(p) for p in joined if id(p) not in ids}
+    return tables, [p for p in joined if id(p) in kept]
 
 
 def split_columns(lines: list[Line]) -> list[list[Line]]:
@@ -880,10 +894,11 @@ def _build_fixed(frames: list[tuple[Frame, list[Line]]]) -> list[Document]:
 def merge(frames: list[Frame]) -> list[Document]:
     """The documents of keyframes in the order of time, by their first view."""
     for f in frames:
-        inner, bars = split_bars(f.lines)
+        tables, rest = split_tables(f.lines)
+        inner, bars = split_bars(rest)
         bars = join_rows(bars)
         f.bars = {id(p) for p in bars}
-        f.panes = split_panes([join_rows(c) for c in split_columns(inner)] + [bars])
+        f.panes = tables + split_panes([join_rows(c) for c in split_columns(inner)] + [bars])
         f.lines = [p for pane in f.panes for p in pane]
     fixed = find_fixed(frames)
     code: list[tuple[Frame, list[list[Line]]]] = []
@@ -931,6 +946,28 @@ def _tidy(doc: Document) -> None:
         else:
             rows.append([d])
     doc.lines = [d for row in rows for d in sorted(row, key=lambda d: d.x)]
+    if not doc.fixed and not is_code(doc):
+        _order_tables(doc)
+
+
+def _order_tables(doc: Document) -> None:
+    """Numbers the cells of the tables, and lists them row by row, each with all its lines."""
+    lines = doc.lines
+    for t in find_tables(lines):
+        rows: dict[int, list[DocLine]] = defaultdict(list)
+        for i, (r, _) in t.cells.items():
+            rows[r].append(lines[i])
+        # Texts that were at the same place one after the other may look like a table, but were never on the screen together.
+        if sum(bool(d.seen & row[0].seen) for row in rows.values() for d in row) < 0.9 * len(t.cells):
+            continue
+        for i, cell in t.cells.items():
+            lines[i].cell = cell
+        first = min(t.cells)
+        ids = {id(lines[i]) for i in t.cells}
+        table = sorted((lines[i] for i in t.cells), key=lambda d: (d.cell, d.cy, d.x))
+        doc.lines = [d for d in doc.lines if id(d) not in ids]
+        at = next((k for k, d in enumerate(doc.lines) if any(d is o for o in lines[first + 1:])), len(doc.lines))
+        doc.lines[at:at] = table
 
 
 def best_reading(d: DocLine) -> tuple[str, float, bool]:

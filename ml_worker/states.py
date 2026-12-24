@@ -81,6 +81,8 @@ def mark_in(glyph: np.ndarray) -> str | None:
         return None
     if (falls < -0.6).any() or (rises > 0.6).any() or middle[0] > middle[corner] - 0.1 * h:
         return None
+    if middle[0] - middle[-1] < 0.1 * h:
+        return None  # both arms end at one height: the arrow of a list to choose from
     return "checked" if middle[-1] < 0.35 * h and middle[-1] < middle[0] else None
 
 
@@ -100,7 +102,34 @@ def read_checkbox(image: np.ndarray, box: tuple[int, int, int, int]) -> str | No
     if glyph.mean() >= 0.02:
         return mark_in(glyph)
     # Nothing in it: an empty box has the color of its surroundings, or nearly so, and a line around it.
-    return "unchecked" if distance(fill, ground) < 24 and away.max() < 40 else None
+    return "unchecked" if distance(fill, ground) < 24 and away.max() < 40 and is_drawn(image, box, fill) else None
+
+
+def is_drawn(image: np.ndarray, box: tuple[int, int, int, int], fill: np.ndarray) -> bool:
+    """True if one line of one color runs around an empty square and ends at its corners. The lines of a grid, such as a
+    table or a ruled paper, run on, and the blurred edges in a photo have many colors."""
+    x, y, w, h = box
+    height, width = image.shape[:2]
+    out = max(3, round(0.35 * w))
+    if x < out or y < out or x + w + out > width or y + h + out > height:
+        return False
+    part = image[y - out:y + h + out, x - out:x + w + out].astype(np.int16)
+    away = np.abs(part - fill).max(axis=2)
+    k, band = max(2, round(0.25 * w)), max(3, round(0.2 * w))
+    sides = []  # each side as the upper one: rows from outside to inside, and the picture goes on at both ends
+    for turn in range(4):
+        side, pixels = np.rot90(away, turn), np.rot90(part, turn)
+        length = side.shape[1] - 2 * out
+        row = out - 1 + int(np.median(side[out - 1:out + band, out + k:out + length - k], axis=1).argmax())
+        sides.append((side[row], pixels[row], length))
+    middles = [np.median(pixels[out + k:out + length - k], axis=0) for _, pixels, length in sides]
+    contrast = min(float(np.median(line[out + k:out + length - k])) for line, _, length in sides)
+    if contrast < PALE or max(distance(a, b) for a in middles for b in middles) > max(24.0, 0.65 * contrast):
+        return False
+    if any((line[out + k:out + length - k] > 0.5 * contrast).mean() < 0.9 for line, _, length in sides):
+        return False
+    ends = [end for line, _, length in sides for end in (line[:out - 2], line[out + length + 2:])]
+    return sum(float(np.median(end)) > 0.5 * contrast for end in ends) <= 1
 
 
 def find_squares(image: np.ndarray) -> list[tuple[int, int, int, int]]:
@@ -140,16 +169,23 @@ def groups_of(values: list[float], gap: float) -> list[float]:
     return [sum(g) / len(g) for g in out]
 
 
+def in_text(box: tuple[int, int, int, int], lines: list[Line]) -> bool:
+    """True for an O or another round letter: text goes on at both sides of it."""
+    x, y, w, h = box
+    return any(p.x < x - 0.8 * w and p.x + p.w > x + 1.3 * w and p.y < y + h / 2 < p.y + p.h and p.h < 2.5 * h for p in lines)
+
+
 def find_checkboxes(image: np.ndarray, lines: list[Line]) -> list[State]:
-    found = [(b, s) for b in find_squares(image) if (s := read_checkbox(image, b))]
-    if not found:
+    found = [(b, s) for b in find_squares(image) if (s := read_checkbox(image, b)) and not (s == "unchecked" and in_text(b, lines))]
+    # A dash or a stripe in a square is a mark only where there are other boxes: icons and logos have them too.
+    if not any(s != "mixed" for _, s in found):
         return []
     out: list[State] = []
-    sizes = [b[2] for b, s in found if s != "unchecked"]
+    sizes = [b[2] for b, s in found if s == "checked"]
     for size in groups_of([float(b[2]) for b, _ in found], 2):
         some = [(b, s) for b, s in found if abs(b[2] - size) <= 3]
         # Without a mark in any of them, empty squares may be anything.
-        if not any(abs(v - size) <= 3 for v in sizes) and len(some) < 3:
+        if not any(abs(v - size) <= 3 for v in sizes) and sum(s == "unchecked" for _, s in some) < 3:
             continue
         centers = groups_of([b[0] + b[2] / 2 for b, _ in some], 0.4 * size)
         columns = [[(b, s) for b, s in some if abs(b[0] + b[2] / 2 - c) <= 0.6 * size] for c in centers]
@@ -166,10 +202,12 @@ def find_checkboxes(image: np.ndarray, lines: list[Line]) -> list[State]:
                 row = [p for p in lines if abs(p.cy - cy) < 0.6 * max(p.h, b[3])]
                 right = min((p for p in row if 0 <= p.x - b[0] - b[2] < 1.6 * size), key=lambda p: p.x, default=None)
                 left = max((p for p in row if p.x + p.w <= b[0]), key=lambda p: p.x, default=None)
-                name = left if heads and left else right
-                if name is None:
+                # In a table, a row has several boxes, and its name is at the left of all of them.
+                is_cell = heads and left and (right is None or (i > 0 and any(abs(o[1] - b[1]) < 0.5 * size for o, _ in columns[i - 1])))
+                name = left if is_cell else right
+                if name is None or (s == "unchecked" and is_cell and len(column) < 2):
                     continue
-                out.append(State(s, name.text, tuple(map(float, b)), heads.get(i) if heads and left else None, round(name.cy)))
+                out.append(State(s, name.text, tuple(map(float, b)), heads.get(i) if is_cell else None, round(name.cy)))
     # One empty square beside a text is no proof; a list or a table of them is.
     if all(s.state == "unchecked" for s in out) and len(out) < 3:
         return []
@@ -216,6 +254,15 @@ def find_selections(image: np.ndarray) -> list[Box]:
             band = ink[round(y0 + half):round(y1 - half), max(0, x - 2):x + 3].T
         return band.size > 0 and float(band.any(axis=0).mean()) >= 0.9
 
+    def is_corner(p: tuple[float, float, float], right: bool, below: bool) -> bool:
+        """True if no line goes on beyond this corner, as those of a table do."""
+        half = p[2] / 2 + 2
+        x, y = round(p[0]), round(p[1])
+        reach = max(6, round(p[2]))
+        beside = ink[max(0, y - 1):y + 2, round(x + half):round(x + half) + reach] if right else ink[max(0, y - 1):y + 2, max(0, round(x - half) - reach):max(0, round(x - half))]
+        under = ink[round(y + half):round(y + half) + reach, max(0, x - 1):x + 2] if below else ink[max(0, round(y - half) - reach):max(0, round(y - half)), max(0, x - 1):x + 2]
+        return all(part.size == 0 or float(part.any(axis=axis).mean()) < 0.8 for part, axis in ((beside, 0), (under, 1)))
+
     def near(x: float, y: float) -> tuple[float, float, float] | None:
         return next((p for p in handles if abs(p[0] - x) <= 3 and abs(p[1] - y) <= 3), None)
 
@@ -229,6 +276,8 @@ def find_selections(image: np.ndarray) -> list[Box]:
                     continue
                 d = near(b[0], c[1])
                 if d is None or not (line(a, c, False) and line(b, d, False) and line(c, d, True)):
+                    continue
+                if not (is_corner(a, False, False) and is_corner(b, True, False) and is_corner(c, False, True) and is_corner(d, True, True)):
                     continue
                 box = (a[0], a[1], b[0] - a[0], c[1] - a[1])
                 if box[2] * box[3] < 0.6 * width * height and not any(share(box, o) > 0.9 and share(o, box) > 0.9 for o in out):
@@ -332,7 +381,7 @@ def find_states(image: np.ndarray, lines: list[Line], code: set[int]) -> list[St
     """The states on one keyframe. `lines` as the OCR gave them, `code` the ids of those that are code."""
     out = find_checkboxes(image, lines)
     for box in find_selections(image):
-        if text := text_in(box, lines):
+        if re.search(r"\w\w", text := text_in(box, lines)):
             out.append(State("selected", text, box))
     return out + find_highlights(image, lines, code)
 

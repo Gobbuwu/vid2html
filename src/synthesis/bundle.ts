@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { sceneIrSchema, type SceneIR } from '../ir/schema.js';
 import { PROJECT_ROOT } from '../native/addon.js';
 import { assertValidHtml } from './validator.js';
@@ -9,6 +10,17 @@ export const RUNTIME_FILE = path.join(PROJECT_ROOT, 'src', 'runtime', 'seek-runt
 /** Every picture that scene-ir.json names. */
 export function assetsOf(ir: SceneIR): string[] {
   return [...new Set([...ir.keyframes, ...ir.elements, ...ir.shots.flatMap((s) => [...s.insets, ...s.boards])].flatMap((o) => (o.asset === null ? [] : [o.asset])))];
+}
+
+/** The `src` of every <img>. */
+function imagesOf(html: string): string[] {
+  const found: string[] = [];
+  const stack: DefaultTreeAdapterMap['node'][] = [parse(html)];
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    if ('tagName' in node && node.tagName === 'img') found.push(node.attrs.find((a) => a.name === 'src')?.value ?? '');
+    if ('childNodes' in node) stack.push(...node.childNodes);
+  }
+  return found;
 }
 
 function writeWhole(file: string, data: string | Buffer): void {
@@ -43,8 +55,9 @@ export function writeBundle(outDir: string, { html, ir, assetRoot }: { html: str
   const assets = assetsOf(ir);
   const missing = assets.find((a) => !fs.existsSync(path.join(assetRoot, a)));
   if (missing !== undefined) throw new Error(`${path.join(assetRoot, missing)} is missing`);
-  const unknown = [...html.matchAll(/<img src="([^"]*)"/g)].find((m) => !assets.includes(m[1]!));
-  if (unknown) throw new Error(`index.html shows ${unknown[1]}, which scene-ir.json does not name`);
+  const known = new Set(assets);
+  const unknown = imagesOf(html).find((src) => !known.has(src));
+  if (unknown !== undefined) throw new Error(`index.html shows ${unknown}, which scene-ir.json does not name`);
   assertBundleDir(outDir);
 
   const index = path.join(outDir, 'index.html');
