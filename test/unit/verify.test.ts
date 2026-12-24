@@ -6,7 +6,7 @@ import { synthesize } from '../../src/synthesis/synthesize.js';
 import { scoreOf, sumTiles, worstPlaces } from '../../src/verify/frame-diff.js';
 import { placeElements } from '../../src/verify/layout.js';
 import { bundleReport, frameTokens } from '../../src/verify/report.js';
-import { masksAt, momentsOf } from '../../src/verify/stage4.js';
+import { commandLimitMs, masksAt, momentsOf } from '../../src/verify/stage4.js';
 import { collectText, compareText, textScore } from '../../src/verify/text.js';
 import { sampleIR } from './scene-sample.js';
 
@@ -159,4 +159,10 @@ describe('report.json', () => {
     const report = bundleReport({ ir: sampleIR(), tokens: 2000, seconds: 1.23456, stage4: { error: 'x' } });
     expect(report).toMatchObject({ tokensPerMinute: 2000, compression: { frames: 60, tokensPerFrame: 1568, ratio: 47.04 }, seconds: 1.2346 });
   });
+});
+
+it('gives Electron more time for a larger page, and 15 s for a small one', () => {
+  expect(commandLimitMs(0)).toBe(15_000);
+  expect(commandLimitMs(10_000)).toBe(16_000);
+  expect(commandLimitMs(1_850_000)).toBe(200_000); // the page of a 4.5-hour video, whose slowest command took 23 s
 });

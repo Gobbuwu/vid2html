@@ -75,6 +75,41 @@ describe('pickKeyframes', () => {
     expect(picks.at(-1)!.frame).toBe(13 * FPS - 1);
   });
 
+  it('keeps the order of time when the last still picture is just before a pick', () => {
+    // Text appears line by line, holds still for three frames, and fades out while the interval ends.
+    const typed = (seconds: number, still: number) => clip({
+      seconds, base: { ...UI, changed: 0.05 }, luma: 30,
+      each: (i) => (i >= still && i < still + 3 ? { changed: 0 } : {}),
+      tiles: (i) => ({ hardTiles: new Uint8Array(100).fill(i < still + 3 ? 40 : 0, 0, Math.min(90, 1 + i)) })
+    });
+    const picks = pick(typed(2.3, 56));
+    expect(picks).toEqual([{ frame: 58, shot: 0, reason: 'final' }, { frame: 60, shot: 0, reason: 'interval' }]);
+    // The same with an earlier pick in the shot.
+    const long = pick(typed(7.3, 206));
+    expect(long.map((p) => [p.frame, p.reason])).toEqual([[60, 'interval'], [208, 'final'], [210, 'interval']]);
+  });
+
+  it('leaves out the last still picture when the pick just after it shows the same and more', () => {
+    const picks = pick(clip({
+      seconds: 2.3, base: { ...UI, changed: 0.05 }, luma: 30, each: (i) => (i === 58 ? { changed: 0 } : {}),
+      tiles: (i) => ({ hardTiles: new Uint8Array(100).fill(40, 0, i <= 58 ? 40 : 43) })
+    }));
+    expect(picks).toEqual([{ frame: 60, shot: 0, reason: 'interval' }]);
+  });
+
+  it('counts a screen once when it puts the last still picture before a pick', () => {
+    const half = (from: number): Uint8Array => new Uint8Array(100).fill(40, from, from + 40);
+    // Shot 1 shows A, then B while the interval ends. After another screen, B comes back, and in the last shot A.
+    const blank = { seconds: 3, base: UI, luma: 200 };
+    const picks = pick(clip(
+      { seconds: 2.3, base: { ...UI, changed: 0.05 }, luma: 30, each: (i) => (i === 58 ? { changed: 0 } : {}), tiles: (i) => ({ hardTiles: half(i <= 58 ? 0 : 50) }) },
+      blank, { seconds: 3, base: UI, luma: 30, tiles: () => ({ hardTiles: half(50) }) },
+      blank, { seconds: 3, base: UI, luma: 30, tiles: () => ({ hardTiles: half(0) }) }
+    ));
+    expect(picks.map((p) => [p.shot, p.repeats])).toEqual([[0, undefined], [0, undefined], [1, undefined], [2, 1], [3, 2], [4, 0]]);
+    expect(picks.slice(0, 2).map((p) => p.frame)).toEqual([58, 60]);
+  });
+
   it('takes the calmest frame of every 10 s of live action', () => {
     const picks = pick(clip({ seconds: 20, base: CAMERA, luma: 90, each: (i) => (i === 100 || i === 400 ? { l1: 0.1 } : {}) }));
     expect(picks).toEqual([{ frame: 100, shot: 0, reason: 'representative' }, { frame: 400, shot: 0, reason: 'representative' }]);

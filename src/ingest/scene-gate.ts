@@ -233,11 +233,13 @@ function pick2d(frames: FrameStats[], s: Shot, shot: number, picks: KeyframePick
   };
   const same = (a: number, b: number): boolean => sameContent(frames[a]!, frames[b]!, maskOf(a), maskOf(b));
   let last: number | null = null; // frame of this shot's latest pick
+  let before: number | null = null; // ... and of the one before it
   const pick = (frame: number, reason: KeyframeReason): void => {
     if (last !== null && same(last, frame)) return;
     const repeats = screens.findLast((k) => same(picks[k]!.frame, frame));
     if (repeats === undefined) screens.push(picks.length);
     picks.push({ frame, shot, reason, ...(repeats === undefined ? {} : { repeats }) });
+    before = last;
     last = frame;
   };
   let quietSince = frames[s.first]!.time;
@@ -256,5 +258,14 @@ function pick2d(frames: FrameStats[], s: Shot, shot: number, picks: KeyframePick
   for (let i = s.end - 1; i > s.first && frames[s.end - 1]!.time - frames[i]!.time < 0.5; i--) {
     if (changedAt(i) < QUIET) { final = i; break; }
   }
+  // It can be just before the latest pick, if the end of the shot moves. Keyframes have to be in the order of their times.
+  let late: KeyframePick | null = null;
+  if (last !== null && final < last) {
+    if (same(last, final)) return;
+    late = picks.pop()!;
+    if (screens.at(-1) === picks.length) screens.pop();
+    last = before;
+  }
   pick(final, 'final');
+  if (late) pick(late.frame, late.reason);
 }

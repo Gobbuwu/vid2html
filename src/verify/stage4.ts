@@ -20,6 +20,11 @@ import { collectText, compareText, textOfShot, textScore, type TextScore } from 
 /** The goal of the repair loop: a 2D shot below it goes to the model. The specification has no limit for the SSIM. */
 export const MIN_SSIM = 0.88;
 export const DEFAULT_REPAIR_LOOPS = 2;
+/**
+ * How long Electron may take for one command. A limit only for a page that hangs, so it has to be far above what a page
+ * takes: the page of a 4.5-hour video (1.8 MB) loaded in 19 s, and its text was collected in 23 s. It gets 200 s.
+ */
+export const commandLimitMs = (htmlBytes: number): number => Math.ceil(15_000 + htmlBytes / 10);
 /** Moments of a shot that are compared. */
 const MOMENTS = 6;
 /** The page rounds times to 0.1 s, so just after a keyframe it can still show the state before. */
@@ -130,11 +135,11 @@ export async function runStage4({ video, outDir, ir, parts, vlm, only, maxLoops 
   let daemon: OsrDaemon | null = null;
   let info: VideoInfo;
 
-  const start = async (): Promise<OsrDaemon> => {
+  const start = async (htmlBytes: number): Promise<OsrDaemon> => {
     if (daemon) return daemon;
     await untilGpuIsFree?.();
     const began = performance.now();
-    const started = (daemon = await OsrDaemon.start({ width, height }));
+    const started = (daemon = await OsrDaemon.start({ width, height, commandTimeoutMs: commandLimitMs(htmlBytes) }));
     info = await started.openVideo(video);
     setupSeconds += (performance.now() - began) / 1000;
     return started;
@@ -147,8 +152,9 @@ export async function runStage4({ video, outDir, ir, parts, vlm, only, maxLoops 
 
   /** Renders these parts and compares the shots, pictures and text, and adds the work to `report`. Crops are for the next question. */
   const measure = async (page: PagePart[], shots: number[], withCrops: boolean, report: LoopReport): Promise<Map<number, Measured>> => {
-    replacePage(outDir, assemblePage(ir, page).html);
-    const osr = await start();
+    const { html } = assemblePage(ir, page);
+    replacePage(outDir, html);
+    const osr = await start(Buffer.byteLength(html));
     const began = performance.now();
     await osr.load(outDir, HIDE);
     const found = new Map<number, Measured>();

@@ -45,6 +45,7 @@ vid2html compile <input_path_or_youtube_url> --out ./out/<name> [--max-repair-lo
 ### FR-4: Closed-Loop GPU Verification & Surgical Repair (Stage 4)
 - Launch warm `seek2mp4` Electron 45.0.0 OSR daemon (pinned to NVIDIA `LUID`) and render `2d_structured` verification timestamps into D3D11 shared textures using `#__mk` marker sync.
 - Run HLSL `csVerifyFrameDiff` in VRAM against Stage 1 NV12 reference frames to compute PSNR, 8x8 SSIM, and worst-tile error crops (masking any PiP webcam boxes).
+- Electron is ended when one command takes longer than 15 s plus 1 s for each 10 kB of `index.html`. The page is then kept, and `report.json` says that it was not checked.
 - If a `2d_structured` shot that `--vlm-mode` gives to the VLM is below 0.88 SSIM (the goal of the repair loop, not an acceptance limit), pass only the top 3 worst-error crops + diff diagnostics back to the local VLM for targeted declarative HTML/CSS repair (capped at `--max-repair-loops`, default 2).
 
 ## 4. Acceptance Criteria (Definition of Done for v1)

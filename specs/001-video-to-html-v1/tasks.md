@@ -72,3 +72,9 @@
   - `ml_worker/boards.py`, with rules on pixels: strokes that stay in place while the person moves. A board is finished when most of its strokes go away for good, and at the end. `scene-ir.json` has version 3 (`boards` for each shot); Stage 2 repeats itself for an older file.
   - IBM video (10 minutes, a glass board): two pictures, the complete diagram at 530 s and the curve that was drawn after a part was wiped. The page had 47 lines of text, most of them misread handwriting, and four pictures of which none shows the finished diagram. Now it has the names that were faded in, three words that were read without doubt, and the two pictures.
   - Limits: this is the only video with a board that was tested. A board in a shot that Stage 1 takes for live action keeps the pictures of that path, and its OCR text.
+- [x] **T6.3** Keep the keyframes in the order of their times when a shot ends while its picture moves.
+  - `pick2d()` in `src/ingest/scene-gate.ts` takes the last still picture of a shot, and that could be a few frames before the latest keyframe. The schema refused the result after the whole of Stage 2. The still picture now goes before that keyframe.
+  - Found with a 4.5-hour video: 2 of its 5,126 keyframes. Its analysis was repeated for the first 7,400 s, which hold both places: the same pictures as before, now in order.
+- [x] **T6.4** Scale the time limit of a command in Stage 4 with the size of the page.
+  - `commandLimitMs()` in `src/verify/stage4.ts`: 15 s, and 1 s more for each 10 kB of HTML (it was always 15 s). The page of the 4.5-hour video (1.8 MB) gets 197 s; it loads in 19 s, and its text is collected in 23 s.
+  - Stage 3 and 4 on the saved results of that video: 306 s, 1,461 shots and 2,673 pictures compared, F1 0.9987 between the page and the OCR text, 559 MiB of graphics memory, no blocked requests. 96 shots reach an SSIM of 0.88.
