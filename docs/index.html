@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>vid2html demo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Two videos that vid2html turned into one HTML page each, with a slider to move through their time.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0f1f,#eef1fb);--soft:light-dark(#4a5170,#aab2d0);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c9d3f5,#2b3558);--blue:#1240e0;--link:light-dark(#1240e0,#9db4ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:650;line-height:1.1;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:22px}
+p{margin:0;max-width:68ch}a{color:var(--link)}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+header{background:var(--blue);color:#fff}header a{color:#fff}
+header p{margin-top:12px;font-size:18px}header nav{display:flex;flex-wrap:wrap;gap:4px 24px;margin-top:16px}
+header nav a,.links a{display:inline-flex;align-items:center;min-height:44px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);cursor:pointer;text-align:start}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.time{display:flex;align-items:center;gap:16px;margin-block:16px}
+.time input{flex:1;height:44px;accent-color:var(--blue)}
+output{font-variant-numeric:tabular-nums;min-width:7.5em;text-align:end}
+iframe{display:block;width:100%;height:min(68vh,640px);border:1px solid var(--line);background:#fff}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;background:var(--zone);padding:20px;margin-top:16px}
+.facts dt{color:var(--soft);font-size:14px}.facts dd{margin:0;font-size:24px;font-weight:650}
+.facts div{display:flex;flex-direction:column}
+.credit{margin-top:16px;color:var(--soft)}.links{display:flex;flex-wrap:wrap;gap:0 24px}
+.zone{background:var(--zone)}.zone p+p,.zone h2+p{margin-top:12px}
+code{font:.92em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>A video as one HTML page</h1>
+  <p>vid2html writes down what a video says, what its screen shows, and when, so that an AI can read it instead of watching. These two pages were made on a laptop, without a vision model and without editing.</p>
+  <nav><a href="https://github.com/Gobbuwu/vid2html">Code and documentation</a><a href="https://github.com/Gobbuwu/vid2html/tree/main/eval">Benchmark: 59 of 70</a></nav>
+</header>
+
+<main class="band">
+  <div class="tabs" role="group" aria-label="Demo video" id="tabs"></div>
+  <div class="time">
+    <label for="time">Time</label>
+    <input id="time" type="range" min="0" max="1" step="0.5" value="0">
+    <output id="clock" for="time"></output>
+  </div>
+  <iframe id="page" title="The page that vid2html made"></iframe>
+  <dl class="facts" id="facts"></dl>
+  <p class="credit" id="credit"></p>
+  <p class="links"><a id="open">Open the page alone</a><a id="watch">Watch this moment on YouTube</a><a id="data">Its data (scene-ir.json)</a></p>
+  <noscript><p>The slider needs JavaScript. The pages themselves: <a href="git-basics/">How to use git</a>, <a href="git-repository/">Creating a Git repository</a>.</p></noscript>
+</main>
+
+<section class="band zone">
+  <h2>What you are looking at</h2>
+  <p>The page is made for reading, not for likeness. Text flows in its reading order, and each line is written once, where it first appears. The slider calls <code>window.seek(t)</code>, which shows what belongs to that second. An AI reads the whole source at once and finds the times in <code>data-t-start</code> and <code>data-t-end</code>.</p>
+  <p>Mistakes are left in. Some words are misread, and what the camera filmed is not described, because no vision model was used.</p>
+</section>
+
+<script>
+{
+  const DEMOS = [
+    { dir: 'git-basics', id: 'dwbHi8Bdis4', kind: 'Slides with code', title: 'How to use git (the basics)', by: 'Andy Balaam', channel: 'https://www.youtube.com/@ajbalaam', seconds: 1282, tokens: 11175, start: 215 },
+    { dir: 'git-repository', id: 'jhgoGnYgPuY', kind: 'Camera, browser and terminal', title: 'Tutorial: Creating & using a Git repository', by: 'Logan MacLaren', channel: 'https://www.youtube.com/@maclarel', seconds: 571.6, tokens: 14056, start: 205 }
+  ];
+  const $ = (id) => document.getElementById(id);
+  const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href });
+  let demo;
+
+  const seek = () => {
+    const t = Number($('time').value);
+    $('clock').textContent = `${clock(t)} of ${clock(demo.seconds)}`;
+    $('time').setAttribute('aria-valuetext', clock(t));
+    $('watch').href = `https://www.youtube.com/watch?v=${demo.id}&t=${Math.floor(t)}s`;
+    $('page').contentWindow.seek?.(t);
+  };
+  const choose = (next) => {
+    demo = next;
+    for (const b of $('tabs').children) b.setAttribute('aria-pressed', String(b.dataset.dir === demo.dir));
+    $('time').max = demo.seconds;
+    $('time').value = demo.start;
+    $('page').src = $('open').href = `${demo.dir}/index.html`;
+    $('data').href = `${demo.dir}/scene-ir.json`;
+    $('facts').replaceChildren(...[
+      ['Length', clock(demo.seconds)],
+      ['Tokens to read (estimate)', demo.tokens.toLocaleString('en')],
+      ['Tokens per minute', Math.round(demo.tokens / (demo.seconds / 60)).toLocaleString('en')],
+      ['Tokens at one picture per second', `${Math.round(Math.ceil(demo.seconds) * 1568 / demo.tokens)} times as many`]
+    ].map(([name, value]) => {
+      const row = document.createElement('div');
+      row.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: value }));
+      return row;
+    }));
+    $('credit').replaceChildren('Source: ', link(demo.title, `https://www.youtube.com/watch?v=${demo.id}`), ' by ', link(demo.by, demo.channel),
+      ', marked on YouTube as ', link('CC BY', 'https://creativecommons.org/licenses/by/4.0/'),
+      '. Changed: converted to text and still pictures by vid2html. The author has not endorsed this.');
+    seek();
+  };
+
+  $('tabs').append(...DEMOS.map((d) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `${d.kind}: ${d.by}` });
+    b.dataset.dir = d.dir;
+    b.addEventListener('click', () => choose(d));
+    return b;
+  }));
+  $('time').addEventListener('input', seek);
+  $('page').addEventListener('load', seek);
+  choose(DEMOS[0]);
+}
+</script>
+</body>
+</html>

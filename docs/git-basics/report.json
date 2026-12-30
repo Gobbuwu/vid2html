@@ -1,0 +1,464 @@
+{
+  "version": 1,
+  "video": {
+    "input": "https://www.youtube.com/watch?v=dwbHi8Bdis4",
+    "seconds": 1282,
+    "width": 1440,
+    "height": 1080
+  },
+  "tokens": 11175,
+  "tokensPerMinute": 523.0109,
+  "compression": {
+    "frames": 1282,
+    "tokensPerFrame": 1568,
+    "ratio": 179.8815
+  },
+  "stage4": {
+    "minSsim": 0.88,
+    "shots": [
+      {
+        "shot": 0,
+        "start": 0,
+        "end": 92.5999,
+        "ssim": 0.8927,
+        "psnr": 16.8899,
+        "passed": true,
+        "firstSsim": 0.8927,
+        "moments": [
+          {
+            "t": 0.3833,
+            "ssim": 0.8926
+          },
+          {
+            "t": 7.7166,
+            "ssim": 0.8697
+          },
+          {
+            "t": 43.1166,
+            "ssim": 0.8694
+          },
+          {
+            "t": 56.5833,
+            "ssim": 0.9023
+          },
+          {
+            "t": 68.7166,
+            "ssim": 0.9024
+          },
+          {
+            "t": 88.1167,
+            "ssim": 0.9199
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 1,
+        "start": 92.5999,
+        "end": 409.1333,
+        "ssim": 0.6481,
+        "psnr": 7.7456,
+        "passed": false,
+        "firstSsim": 0.6481,
+        "moments": [
+          {
+            "t": 92.9833,
+            "ssim": 0.6496
+          },
+          {
+            "t": 157.5166,
+            "ssim": 0.7926
+          },
+          {
+            "t": 188.1833,
+            "ssim": 0.7928
+          },
+          {
+            "t": 236.3833,
+            "ssim": 0.5476
+          },
+          {
+            "t": 287.9167,
+            "ssim": 0.553
+          },
+          {
+            "t": 381.4499,
+            "ssim": 0.5532
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 2,
+        "start": 409.1333,
+        "end": 463.9333,
+        "ssim": 0.66,
+        "psnr": 9.5823,
+        "passed": false,
+        "firstSsim": 0.66,
+        "moments": [
+          {
+            "t": 409.5166,
+            "ssim": 0.6597
+          },
+          {
+            "t": 415.5833,
+            "ssim": 0.6603
+          },
+          {
+            "t": 438.4499,
+            "ssim": 0.6601
+          },
+          {
+            "t": 452.7166,
+            "ssim": 0.6602
+          },
+          {
+            "t": 458.5833,
+            "ssim": 0.6603
+          },
+          {
+            "t": 461.2499,
+            "ssim": 0.6596
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 3,
+        "start": 463.9333,
+        "end": 491.3333,
+        "ssim": 0.569,
+        "psnr": 6.7801,
+        "passed": false,
+        "firstSsim": 0.569,
+        "moments": [
+          {
+            "t": 464.3166,
+            "ssim": 0.569
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 4,
+        "start": 491.3333,
+        "end": 519.4667,
+        "ssim": 0.7751,
+        "psnr": 11.0887,
+        "passed": false,
+        "firstSsim": 0.7751,
+        "moments": [
+          {
+            "t": 491.7166,
+            "ssim": 0.9019
+          },
+          {
+            "t": 499.7167,
+            "ssim": 0.7323
+          },
+          {
+            "t": 511.9833,
+            "ssim": 0.7333
+          },
+          {
+            "t": 513.9833,
+            "ssim": 0.733
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 5,
+        "start": 519.4667,
+        "end": 619.8,
+        "ssim": 0.5767,
+        "psnr": 6.865,
+        "passed": false,
+        "firstSsim": 0.5767,
+        "moments": [
+          {
+            "t": 519.85,
+            "ssim": 0.4832
+          },
+          {
+            "t": 550.05,
+            "ssim": 0.4827
+          },
+          {
+            "t": 561.9166,
+            "ssim": 0.5681
+          },
+          {
+            "t": 563.9166,
+            "ssim": 0.5679
+          },
+          {
+            "t": 610.2499,
+            "ssim": 0.7814
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 6,
+        "start": 619.8,
+        "end": 661.9333,
+        "ssim": 0.4704,
+        "psnr": 5.8268,
+        "passed": false,
+        "firstSsim": 0.4704,
+        "moments": [
+          {
+            "t": 620.1833,
+            "ssim": 0.4704
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 7,
+        "start": 661.9333,
+        "end": 748.1333,
+        "ssim": 0.6368,
+        "psnr": 7.6214,
+        "passed": false,
+        "firstSsim": 0.6368,
+        "moments": [
+          {
+            "t": 662.3166,
+            "ssim": 0.7821
+          },
+          {
+            "t": 718.3833,
+            "ssim": 0.6005
+          },
+          {
+            "t": 722.9833,
+            "ssim": 0.6009
+          },
+          {
+            "t": 725.7833,
+            "ssim": 0.6002
+          },
+          {
+            "t": 727.9833,
+            "ssim": 0.6002
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 8,
+        "start": 748.1333,
+        "end": 757.3333,
+        "ssim": 0.6664,
+        "psnr": 9.6767,
+        "passed": false,
+        "firstSsim": 0.6664,
+        "moments": [
+          {
+            "t": 748.5167,
+            "ssim": 0.6664
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 9,
+        "start": 757.3333,
+        "end": 767.8666,
+        "ssim": 0.6019,
+        "psnr": 7.2633,
+        "passed": false,
+        "firstSsim": 0.6019,
+        "moments": [
+          {
+            "t": 757.7166,
+            "ssim": 0.6019
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 10,
+        "start": 767.8666,
+        "end": 785.7333,
+        "ssim": 0.922,
+        "psnr": 17.6815,
+        "passed": true,
+        "firstSsim": 0.922,
+        "moments": [
+          {
+            "t": 768.4499,
+            "ssim": 0.922
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 11,
+        "start": 785.7333,
+        "end": 939.7999,
+        "ssim": 0.4708,
+        "psnr": 5.7696,
+        "passed": false,
+        "firstSsim": 0.4708,
+        "moments": [
+          {
+            "t": 786.1166,
+            "ssim": 0.4942
+          },
+          {
+            "t": 816.6499,
+            "ssim": 0.4947
+          },
+          {
+            "t": 821.5166,
+            "ssim": 0.4947
+          },
+          {
+            "t": 872.1166,
+            "ssim": 0.4469
+          },
+          {
+            "t": 874.1166,
+            "ssim": 0.4469
+          },
+          {
+            "t": 919.0499,
+            "ssim": 0.4473
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 12,
+        "start": 939.7999,
+        "end": 964.4,
+        "ssim": 0.9142,
+        "psnr": 16.9276,
+        "passed": true,
+        "firstSsim": 0.9142,
+        "moments": [
+          {
+            "t": 940.1833,
+            "ssim": 0.9142
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 13,
+        "start": 964.4,
+        "end": 982.9333,
+        "ssim": 0.7129,
+        "psnr": 9.9397,
+        "passed": false,
+        "firstSsim": 0.7129,
+        "moments": [
+          {
+            "t": 964.7833,
+            "ssim": 0.7129
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 14,
+        "start": 982.9333,
+        "end": 1044.6666,
+        "ssim": 0.5463,
+        "psnr": 6.6053,
+        "passed": false,
+        "firstSsim": 0.5463,
+        "moments": [
+          {
+            "t": 983.3167,
+            "ssim": 0.5661
+          },
+          {
+            "t": 1015.9833,
+            "ssim": 0.5266
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 15,
+        "start": 1044.6666,
+        "end": 1229.4666,
+        "ssim": 0.5912,
+        "psnr": 7.5385,
+        "passed": false,
+        "firstSsim": 0.5912,
+        "moments": [
+          {
+            "t": 1045.0499,
+            "ssim": 0.7199
+          },
+          {
+            "t": 1070.1166,
+            "ssim": 0.6629
+          },
+          {
+            "t": 1102.5166,
+            "ssim": 0.7297
+          },
+          {
+            "t": 1154.7833,
+            "ssim": 0.5028
+          },
+          {
+            "t": 1200.9833,
+            "ssim": 0.4661
+          },
+          {
+            "t": 1209.1833,
+            "ssim": 0.4656
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 16,
+        "start": 1229.4666,
+        "end": 1282,
+        "ssim": 0.8783,
+        "psnr": 16.7986,
+        "passed": false,
+        "firstSsim": 0.8783,
+        "moments": [
+          {
+            "t": 1229.8499,
+            "ssim": 0.8783
+          }
+        ],
+        "repairs": []
+      }
+    ],
+    "loops": [
+      {
+        "loop": 0,
+        "shots": 17,
+        "frames": 54,
+        "pages": 1,
+        "seconds": 2.7038,
+        "decodeSeconds": 1.2188,
+        "modelSeconds": 0
+      }
+    ],
+    "setupSeconds": 0.7214,
+    "vramMiB": 235.4336,
+    "text": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "read": 771,
+      "shown": 771,
+      "equal": 771
+    },
+    "blockedRequests": []
+  },
+  "seconds": 203.5427
+}

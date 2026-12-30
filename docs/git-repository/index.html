@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tutorial: Creating &amp; using a Git repository</title>
+<meta name="description" content="A video as text. data-t-start and data-t-end are seconds of the video; without them, those of the element around it count. p.speech is what is said from then on. In data-scene=&quot;2d&quot;, other text is the text on the screen, listed once, where it first appears. data-see=&quot;3&quot; means that the element with data-doc=&quot;3&quot; from an earlier place is on the screen again. In data-scene=&quot;live&quot;, filmed by a camera, each picture starts a new shot, and what follows it belongs to it. Its text was read in the picture.">
+<style>body{margin:0;font:16px sans-serif}section{display:flow-root;white-space:pre-line;min-height:100vh}pre{white-space:pre}.speech{font-style:italic}img{max-width:100%}.speech:has(~.speech[data-active]){display:none}</style>
+<script type="application/ld+json" id="transcript">{"@context":"https://schema.org","@type":"VideoObject","name":"Tutorial: Creating & using a Git repository","duration":"PT571.6S","inLanguage":"en","url":"https://www.youtube.com/watch?v=jhgoGnYgPuY"}</script>
+<script src="./seek-runtime.js"></script></head><body>
+<section data-scene=live data-t-start=0 data-t-end=12.75>
+<p data-t-end=9.1 data-doc=0>HIUONOUA<nav data-doc=1>22
+2222</nav><p data-t-start=9.1>HILONOUA</p><img src=assets/k-1.webp data-t-end=9.1><img src=assets/k-2.webp data-t-start=9.1>
+<p class=speech>Are you working on a project that you want to collaborate on, or have you built something you want to open source? Maybe you've just built something on your own and want an easy and secure way to back up your code. Let's talk about doing that with Git and GitHub.
+</section>
+<section data-scene=2d data-t-start=12.75 data-t-end=17.45 style=background:#000;color:#ddd>
+<p data-t-end=17>tdn@internet:~$ man technology |
+Creating &amp; Using a Git
+Repository<p data-t-start=17>tdn@internet:~$ man technology |
+</section>
+<section data-scene=live data-t-start=17.45 data-t-end=38.77 data-see=1>
+<img src=assets/k-3.webp data-t-end=28.5><img src=assets/k-4.webp data-t-start=28.5 data-t-end=33.4><img src=assets/k-5.webp data-t-start=33.4>
+<p class=speech data-t-start=19.2>So first off, what is Git? Well, Git is a version control system, or source code management tool, depending on how you want to look at it.
+<p class=speech data-t-start=27.3>In both cases, what that lets you do is take a project, be it source code, documentation, really any type of file, and track the history of it and allow collaboration on top of it.
+</section>
+<section data-scene=live data-t-start=38.77 data-t-end=159.49 data-see="0 1">
+<p data-t-start=116.1 data-t-end=125.3>HIUOHOUA
+no<p data-t-start=125.3 data-t-end=133.9>HIUONOOUA<p data-t-start=145.7 data-t-end=155>HIUDNOSUA</p><img src=assets/k-6.webp data-t-end=53.8><img src=assets/k-7.webp data-t-start=53.8 data-t-end=61.4><img src=assets/k-8.webp data-t-start=61.4 data-t-end=71><img src=assets/k-9.webp data-t-start=71 data-t-end=78.2><img src=assets/k-10.webp data-t-start=78.2 data-t-end=89.8><img src=assets/k-11.webp data-t-start=89.8 data-t-end=97.4><img src=assets/k-12.webp data-t-start=97.4 data-t-end=106.1><img src=assets/k-13.webp data-t-start=106.1 data-t-end=116.1><img src=assets/k-14.webp data-t-start=116.1 data-t-end=125.3><img src=assets/k-15.webp data-t-start=125.3 data-t-end=133.9><img src=assets/k-16.webp data-t-start=133.9 data-t-end=145.7><img src=assets/k-17.webp data-t-start=145.7 data-t-end=155><img src=assets/k-18.webp data-t-start=155>
+<p class=speech data-t-start=39.5>So Git is a version control system that was created by Linus Torvalds, same guy behind Linux, and originally came out in 2005.
+<p class=speech data-t-start=48>At a high level, it gives you the same capability as a lot of other versioning systems for code does. Specifically, you have a full history of all the changes in the repository or the code project that you're working on, including the ability to jump back to those or pull them into the mainstream of code. And most importantly, it allows multiple people to work on that code at any given time. So instead of having to do atomic checkouts of files like some older systems had, where specifically person A would...
+<p class=speech data-t-start=77.5>lock file A, and person B would not be able to work on that file at all until person A checked it back in. This allows everyone to work off of that collaboratively and eventually merge all their changes together. There have been a lot of tools in this space that you may have heard of, and some of the more notable ones, I guess, over the past 15-20 years have been Perforce, Visual Source Safe, CVS, BitKeeper, and many others. That's definitely not an exhaustive list.
+<p class=speech data-t-start=107.5>Some of these are definitely still around, but for the most part Git backs the big players in this space right now. So that's offerings like Atlassian's Bitbucket, GitHub, GitLab, and a few of the other smaller open source projects around that. Today, we're going to walk through setting up a repository in GitHub and contributing some code to it, doing some changes to it, and then pulling those changes locally so that we can continue work.
+<p class=speech data-t-start=136>In a follow-up video, we're going to take a look at the broader development process around this, so things like branches, forks, and pull requests. And while the tutorials that we're going to look at will be focused on GitHub, the concepts apply to any Git-backed service. So you can take these and work with Bitbucket or GitLab, for example. The concepts will be the same, but the terminology may be slightly different.
+</section>
+<section data-scene=live data-t-start=160.26 data-t-end=178.65 data-see=1>
+<p data-t-end=171.5>HIUDHOUA</p><img src=assets/k-19.webp data-t-end=171.5><img src=assets/k-20.webp data-t-start=171.5>
+<p class=speech>So to start off with, I'm going to assume that you already have an account on GitHub.com.
+<p class=speech data-t-start=164.7>If you're looking to use a different service like GitLab, for example, by all means, feel free to use that. I'm not going to cover the sign up or account creation for any of these individual services as part of this video. We're just going to dive straight into what we're trying to accomplish.
+</section>
+<section data-scene=2d data-t-start=178.65 data-t-end=309.11>
+<div><p data-t-end=196.9>Your Repositories
+Issues
+Codespaces Marketplace Explore
+Packages
+Type: All
+Language: All
+New
+☆ Star
+☆ Star
+☆ Star
+☆Star
+☆Star<table data-t-end=196.9><tr><td>NetworkChuck
+Forked from theNetworkChuck/NetworkChuck
+Shell 38 Updated on May 3<td>☆Star<tr><td>hello-github-actions
+DockerfileMIT License Updated on Apr 28<td>☆ Star<tr><td>actions_learning<td>☆Star<tr><td>Updated on Apr 28<tr><td>ansible_playbooks
+Ansible playbooks for home lab management<td>☆Star</table></div><p data-t-end=196.9>Overview Repositories
+Projects
+Find a repository...
+maclarel
+Updated 7 days ago
+nix
+Various nix/macOS things
+Shell 1 Updated 7 days ago
+alpha-blog
+Ruby Updated 12 days ago
+Irn2ruby
+The Complete Ruby on Rails Developer Course
+(https://github.udemy.com/course/the-complete-ruby-on-rails-developer-
+course)
+Ruby Updated 18 days ago
+homelab
+Home lab config files &amp; shenanigans
+Updated on May 3<p data-t-end=196.9>Logan MacLaren
+maclarel
+Edit profile
+A. 3 followers · 0 following · ☆ 3
+GitHub STAFF
+Ottawa, Ontario, Canada
+https://www.thedatanewbie.com/
+Highlights
+* Arctic Code Vault Contributor
+Organizations<nav data-t-end=274.8>+
+<span data-t-end=209.4>github.com/maclarel?tab=repositories
+</span>Q ☆
+github.com/new
+34
+Search or jump to...
+Pull requests Issues
++</nav><p data-t-start=196.9 data-t-end=274.8>Create a New Repository
+Codespaces
+Marketplace Explore
+4 +
+Create a new repository
+A repository contains all project files, including the revision history. Already have a project repository
+elsewhere? Import a repository.
+Repository template
+Start your repository with a template repository's contents.
+No template
+Owner*
+Repository name *
+maclarel
+<span data-t-start=198.9>demo_repository
+</span>J
+<span data-t-end=207.4>Great repository names demo is available. orable. Need inspiration? How about solid-rotary-phone?
+</span><span data-t-start=207.4>Great repository names are short and memorable. Need inspiration? How about solid-rotary-phone?
+</span>Description (optional)
+<span data-t-start=211.6>Demonstration repository
+</span>Public
+Anyone on the internet can see this repository. You choose who can commit.
+<span data-t-end=261.9>O
+</span>Private
+You choose who can see and commit to this repository.
+Skip this step if you're importing an existing repository.
+Initialize this repository with a README
+This will let you immediately clone the repository to your computer.
+Add .gitignore: None
+Add a license: None
+<span data-t-start=234.7 data-t-end=261.9>gitignore
+</span><span data-t-start=232.5 data-t-end=234.7>Licenses
+</span>Create repository
+<span data-t-start=234.7 data-t-end=261.9>Fllter Ignores...
+</span><span data-t-start=232.5 data-t-end=234.7>Licenses
+None
+</span><span data-t-start=234.7 data-t-end=261.9>None
+</span><span data-t-start=232.5 data-t-end=234.7>Apache License 2.0
+</span>© 2020 GitHub, Inc. Terms Privacy Security Status Help
+<span data-t-start=234.7 data-t-end=261.9>Actionscript
+</span>Report bug Contact GitHub Pricing API Training Blog About
+C
+Site admin mode on
+<span data-t-end=234.7>GNU General Public License v3.0
+</span><span data-t-start=234.7>Ada
+</span><span data-t-end=234.7>MIT License
+</span><span data-t-start=234.7>Agda
+</span><span data-t-end=234.7>BSD 2-Clause "Simplified" License
+</span><span data-t-start=234.7>Android
+</span><span data-t-end=234.7>BSD 3-Clause "New" or "Revised"
+</span><span data-t-start=234.7>AppEngine
+</span><span data-t-end=234.7>License
+</span><span data-t-start=234.7>AppceleratorTitanium
+</span><span data-t-end=234.7>Boost Software License 1.0
+</span><span data-t-start=234.7>ArchLinuxPackages
+</span><span data-t-end=234.7>Creative Commons Zero v1.0 Universal
+</span><span data-t-start=234.7>Autotools
+</span><span data-t-end=234.7>Eclipse Public License 2.0
+GNU Affero General Public License v3.0
+</span><span data-t-start=234.7>C
+</span>GNU General Public License v2.0
+C++<p data-t-start=274.8 data-doc=14>Watch 0
+☆Star
+Fork 0
+Settings
+Branch: master
+1 commits P 1 branch 0 tags
+<span data-t-start=276.8>maclarel committed d318955 1 minute ago
+</span>D README.md
+Initial commit
+<span data-t-start=280.6>1 minute ago
+</span><span data-t-end=289.6>now
+</span>README.md
+demo_repository
+Demonstration repository
+© 2020 GitHub, Inc. Terms Privacy Security Status Help Site admin mode on
+C
+Report bug
+Contact GitHub Pricing API Training Blog About
+Pricing API Training Blog About<nav data-t-start=274.8 data-doc=15>maclarel/demo_repository: De: × +
+Editing demo_repository/READ × +
+github.com/maclarel/demo_repository/edit/master/README.md
+Q ☆
+34
+Search or jump to...
+Pull requests Issues Codespaces Marketplace Explore
++
+Watch 0 ☆Star 0 Fork
+0
+maclarel/demo_repository
+&lt;Code
+Issues
+I Pull requests
+Actions
+Projects Wiki Security Insights
+Go to file
+Add file
+Code
+About
+Demonstration repository
+Readme
+Releases
+0
+No releases published
+Create a new release
+Packages
+No packages published
+Publish your first package</nav><p data-t-start=289.6 data-t-end=307.8>Clone with SSH?
+Use HTTPS
+Use a password protected SSH key.
+git@github.com:maclarel/demo_reposi
+Open with Codespaces
+Open with GitHub Desktop
+Download ZIP</p><img src=assets/image-1.webp alt="a person working.">
+<p class=speech>So first up, let's create a new repository. And we're just going to store some text files in here for today's example, nothing too crazy. So I'm on my page for GitHub.com and I'm going to go through and under repositories, I'm going to click on new.
+<p class=speech data-t-start=193.8>and we're just going to call this demo repository. Effectively, this name just needs to be unique to your account. You can have the same name as something else, for example. So we have our repository name configured here. We're going to add a quick description. So we're going to call this demonstration repository. We're going to make this a public repo.
+<p class=speech data-t-start=214.5>For example, you'd be able to go in afterwards after you've worked on this video and clone this and do your own work off of it, for example, though you won't be able to do pushes back to it. And we'll cover that in the next video. The last thing we're going to do here for simplicity today is we're going to create a default readme for this repository.
+<p class=speech data-t-start=232.2>And we're not going to bother with a license. We're not going to bother with a gitignore file. We'll talk about these at a later time. But at a very high level, gitignore allows you to ignore specific file extensions like those pesky DS store files on macOS. And adding a license gives you effectively a pick your own license for any project you build.
+<p class=speech data-t-start=251.4>So if you wanted to put some code up as part of an interview, for example, and you wanted to make sure that that employer couldn't just take it and use it in production, you could do something like put it under the GPL license. And this gives you a one-click integration for that. So we have our repository named. We've added a description for it. We've added a readme. Let's go ahead and create it. So we're going to click on Create Repository. And just like that, we now have our demo repo set up.
+<p class=speech data-t-start=278.4>Now that we have our repo set up, we're going to clone that, so make a copy of it locally on my machine so that we can start working with it. The first thing we'll do here is click on this code button, and we're going to do a clone over SSH, just the default for my account. I've already added my key in my profile. There are instructions to do that in the GitHub documentation, so again, we're not going to take a look at it here. And we're going to copy this URL, or effectively this command we're going to use.
+<p class=speech data-t-start=306>With that, we're going to come over to my command line, which I'm going to bring up here, and we're going to clone that.
+</section>
+<section data-scene=2d data-t-start=309.11 data-t-end=571.6 data-see="14 15" style=background:#000;color:#ddd>
+<p data-t-start=480.8 data-t-end=540.3 data-doc=14>&lt;&gt;Code
+Settings
+Edit in Secret Edit Mode
+<span data-t-start=509.9>README.md
+</span>Cancel
+<span data-t-start=509.9 data-t-end=531.1>(Edit file
+</span>Spaces
+2
+Soft wrap
+<span data-t-start=509.9>1
+</span><span data-t-start=502.5 data-t-end=509.9>4
+</span><span data-t-start=509.9>6
+Look, it's another change!
+</span><span data-t-start=533.6>demo_repository/README.mo
+</span><span data-t-end=497.7>Issues Codespaces Marketplace Explore
+</span>4 +
+<span data-t-start=533.6>Go to file
+</span><span data-t-start=487.4 data-t-end=497.7>39 seconds ago
+</span><span data-t-start=533.6>Latest commit fae45d4 now
+History
+</span><span data-t-start=497.7 data-t-end=533.6>Commit changes
+</span><span data-t-start=497.7 data-t-end=514.8>Update README.md
+</span><span data-t-start=514.8 data-t-end=533.6>Updating the README for the demo
+</span><span data-t-start=497.7 data-t-end=533.6>Add an optional extended description...
+</span><span data-t-start=533.6>Raw Blame
+0
+</span><span data-t-start=497.7 data-t-end=533.6>maclarel@github.com
+Choose which email address to associate with this commit
+</span><span data-t-start=487.4 data-t-end=497.7>Community profile
+</span><span data-t-start=497.7 data-t-end=533.6>-- Commit directly to the master branch.
+☐ Create a new branch for this commit and start a pull request. Learn more about pull requests.
+</span><span data-t-start=487.4 data-t-end=509.9>maclarel/demo_repository meets 33% of
+recommended community standards. Leam
+more.
+</span><span data-t-start=509.9 data-t-end=533.6>Commit changes Cancel</span><nav data-t-start=487.4 data-t-end=540.3 data-doc=15><span data-t-start=502.5>0
+</span>Security Insights Settings
+2 commits 1 branch 0 tags</nav><nav data-t-end=324.7>maclarel@laptocat:~/demo$ls</nav><p data-t-start=316.1 data-t-end=320.9>maclarel@laptocat:~/demo$<p data-t-start=320.9 data-t-end=329.6>maclarel@laptocat:~/demo$ git clone git@github.com:maclarel/demo_repository.git
+Receiving objects: 100% (3/3), done.<nav data-t-start=324.7 data-t-end=424.9>maclarel@laptocat:~/demo$ ls
+<span data-t-start=421.9>drwxr-xr-x+ 50 maclarel staff 1600 12 Jul 14:03
+</span>Cloning into 'demo_repository'
+<span data-t-start=421.9>drwxr-xr-x 3 maclarel staff
+</span>remote: Enumerating objects: 3, done.
+remote: Counting objects: 100% (3/3), done.
+remote: Total 3 (delta 0), reused 0 (delta 0), pack-reused 0
+<span data-t-start=421.9>maclarel@laptocat:~/demo$ cd demo_repository/
+</span>maclarel@laptocat:~/demo$ ll
+<span data-t-start=421.9>maclarel@laptocat:~/demo/demo_repository$ ll
+</span>drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 demo_repository
+<span data-t-start=421.9>-rw-r--r-- 1 maclarel staff 43 12 Jul 14:24 README.md
+</span>maclarel@laptocat:~/demo/demo_repository/.git$ ll
+drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24 info
+<span data-t-start=421.9>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 objects
+</span>drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24 .git
+<span data-t-start=421.9>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 logs
+</span>drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24 info
+-rw-r--r-- 1 maclarel staff 73 12 Jul 14:24 description
+<span data-t-start=421.9>-rw-r--r-- 1 maclarel staff 313 12 Jul 14:24 config
+</span>drwxr-xr-x 13 maclarel staff 416 12 Jul 14:24 hooks
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 objects
+-rw-r--r--
+-rw-r--r-- 1 maclarel staff 23 12 Jul 14:24 HEAD
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+<span data-t-start=421.9>-rw-r--r-- 1 maclarel staff 43 12 Jul 14:24 README.md
+</span>-rw-r--r-- 1 maclarel staff 137 12 Jul 14:24 index
+drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24 .git
+<span data-t-start=421.9>maclarel@laptocat:~/demo/demo_repository$ vi README.md
+</span>maclarel@laptocat:~/demo/demo_repository/.git$ cd
+maclarel@laptocat:~/demo/demo_repository$ git status
+maclarel@laptocat:~/demo/demo_repository$</nav><p data-t-start=329.6 data-t-end=547.3>maclarel@laptocat:~/demo$ git clone git@github.com:maclarel/demo_repository.git
+Receiving objects: 100% (3/3), done.
+<span data-t-start=395.9>maclarel@laptocat:~/demo$ ll
+</span>total 0
+<span data-t-end=395.9>drwxr-xr-x+ 50 maclarel staff 1600 12 Jul 14:03
+</span><span data-t-start=395.9 data-t-end=421.9>drwxr-xr-x 3 maclarel staff
+</span>96 12 Jul 14:24
+<span data-t-start=421.9>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 demo_repository
+</span>maclarel@laptocat:~/demo$ cd demo
+-bash: cd: demo: No such file or directory
+<span data-t-end=395.9>maclarel@laptocat:~/demo$ cd demo_repository/
+</span><span data-t-start=395.9 data-t-end=421.9>maclarel@laptocat:~/demo/demo_repository$ ll
+</span>total 8
+<span data-t-end=395.9>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+</span>-rw-r--r-- 1 maclarel staff 43 12 Jul 14:24 README.md
+<span data-t-start=388.1 data-t-end=456.7>drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24 .git
+</span>maclarel@laptocat:~/demo/demo_repository$ cd .git
+maclarel@laptocat:~/demo/demo_repository/.git$ ll
+total 40
+<span data-t-start=395.9 data-t-end=421.9>drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24 info
+</span><span data-t-start=395.9 data-t-end=456.7>-rw-r--r-- 1 maclarel staff 73 12 Jul 14:24 description
+</span><span data-t-start=421.9>drwxr-xr-x 13 maclarel staff 416 12 Jul 14:24 hooks
+</span><span data-t-start=395.9 data-t-end=421.9>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 objects
+</span>-rw-r--r-- 1 maclarel staff 114 12 Jul 14:24 packed-refs
+<span data-t-end=456.7>drwxr-xr-x 5 maclarel staff 160 12 Jul 14:24 refs
+</span><span data-t-start=395.9 data-t-end=478.4>-rw-r--r-- 1 maclarel staff 23 12 Jul 14:24 HEAD
+</span><span data-t-end=456.7>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 logs
+</span>-rw-r--r-- 1 maclarel staff 313 12 Jul 14:24 config
+<span data-t-end=476.4>-rw-r--r-- 1 maclarel staff 137 12 Jul 14:24 index
+</span><span data-t-start=395.9 data-t-end=476.4>drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24.
+maclarel@laptocat:~/demo/demo_repository/.git$ cd.
+</span><span data-t-start=395.9>maclarel@laptocat:~/demo/demo_repository$ ll
+</span>total 8
+<span data-t-end=476.4>drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24
+</span><span data-t-end=465.7>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+</span><span data-t-end=476.4>-rw-r--r-- 1 maclarel staff 43 12 Jul 14:24 README.md
+</span><span data-t-end=473.6>drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24 .git
+maclarel@laptocat:~/demo/demo_repository$ vi README.md
+</span><span data-t-end=476.4>maclarel@laptocat:~/demo/demo_repository$ git status
+</span>On branch master
+Your branch is up to date with 'origin/master'.
+Changes not staged for commit:
+(use "git add &lt;file&gt;..." to update what will be committed)
+(use "git checkout -- &lt;file&gt;..." to discard changes in working directory)
+modified: README.md
+no changes added to commit (use "git add" and/or "git commit -a")
+maclarel@laptocat:~/demo/demo_repository$ git add -A
+<span data-t-start=473.6>maclarel@laptocat:~/demo/demo_repository$ git status
+</span>On branch master
+Your branch is up to date with 'origin/master'.
+Changes to be committed:
+(use "git reset HEAD &lt;file&gt;..." to unstage)
+modified: README.md
+maclarel@laptocat:~/demo/demo_repository$ git commit -m "Adding changes to the README file as part of the demonstration"
+[master 84678c9] Adding changes to the README file as part of the demonstration
+1 file changed, 2 insertions(+)
+<span data-t-end=476.4>maclarel@laptocat:~/demo/demo_repository$ git push
+</span>Enumerating objects: 5, done.
+Counting objects: 100% (5/5), done.
+Delta compression using up to 16 threads
+Compressing objects: 100% (2/2), done.
+Writing objects: 100% (3/3), 357 bytes | 357.00 KiB/s, done.
+Total 3 (delta 0), reused 0 (delta 0)
+To github.com:maclarel/demo_repository.git
+d318955..84678c9 master -&gt; master<p data-t-start=373.8 data-t-end=540.3>Branch: master demo_repository / README.md
+<span data-t-end=533.6>Branch: master
+</span>maclarell Updating the README for the demo
+<span data-t-end=533.6>maclarel committed 84678c9 39 seconds ago
+</span>1 contributor
+<span data-t-end=533.6>README.md
+</span>Adding changes to the README file as part of the demonstration
+6 lines (4 sloc) 112 Bytes
+<span data-t-end=533.6>demo_repository / README.md
+</span><span data-t-start=512.8>Cancel
+</span><span data-t-end=533.6>Edit file Preview changes
+</span>demo_repository
+<span data-t-end=533.6>1 # demo_repository
+</span>2 Demonstration repository
+<span data-t-start=497.7 data-t-end=533.6>3
+</span><span data-t-end=487.4>1
+</span><span data-t-end=497.7>4
+</span><span data-t-start=377.7 data-t-end=497.7>Look! I'm mkaing
+</span>4 Look! I'm making changes! How exciting!
+<span data-t-start=497.7 data-t-end=533.6>5
+</span>6 Look, it's another change!
+<span data-t-start=504.5>6 Look, it's anopth
+</span>INSERT -<nav data-t-start=395.9 data-t-end=547.3>drwxr-xr-x 5 maclarel staff 160 12 Jul 14:24 refs
+-rw-r--r-- 1 maclarel staff 23 12 Jul 14:24 HEAD
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 logs
+<span data-t-end=476.4>drwxr-xr-x+ 50 maclarel staff 1600 12 Jul 14:03
+</span>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 demo_repository
+<span data-t-start=476.4>-rw-r--r-- 1 maclarel staff 137 12 Jul 14:24 index
+</span><span data-t-end=476.4>maclarel@laptocat:~/demo$ cd demo
+</span><span data-t-start=476.4>drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24.
+</span>maclarel@laptocat:~/demo/demo_repository/.git$ cd
+drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+-rw-r--r-- 1 maclarel staff 43 12 Jul 14:24 README.md
+drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24 .git
+<span data-t-start=476.4>maclarel@laptocat:~/demo/demo_repository$ vi README.md
+</span><span data-t-end=476.4>maclarel@laptocat:~/demo/demo_repository$ cd .git
+</span>maclarel@laptocat:~/demo/demo_repository$ git status
+<span data-t-end=476.4>drwxr-xr-x 13 maclarel staff 416 12 Jul 14:24 hooks
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 logs
+-rw-r--r-- 1 maclarel staff 313 12 Jul 14:24 config
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+-rw-r--r--
+drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24
+-rw-r--r-- 1 maclarel staff 43 12 Jul 14:24 README.md
+</span>maclarel@laptocat:~/demo/demo_repository$ git commit -m "Adding changes to the README file as part of the demonstration"
+<span data-t-end=476.4>maclarel@laptocat:~/demo/demo_repository$ vi README.md
+</span><span data-t-start=476.4>maclarel@laptocat:~/demo/demo_repository$ git push
+</span>maclarel@laptocat:~/demo/demo_repository$</nav><nav data-t-start=424.9 data-t-end=456.7>drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+-rw-r--r--
+maclarel@laptocat:~/demo/demo_repository/.git$ ll
+drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24 info
+drwxr-xr-x 13 maclarel staff 416 12 Jul 14:24 hooks
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 objects
+-rw-r--r-- 1 maclarel staff 114 12 Jul 14:24 packed-refs
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+-rw-r--r-- 1 maclarel staff 43 12 Jul 14:24 README.md
+drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24 .git
+maclarel@laptocat:~/demo/demo_repository$ git add -A
+maclarel@laptocat:~/demo/demo_repository$ git status
+maclarel@laptocat:~/demo/demo_repository$ git commit -m "Adding changes to the README file as part</nav><nav data-t-start=456.7 data-t-end=476.4>drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 objects
+drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24 .git
+-rw-r--r--
+drwxr-xr-x 5 maclarel staff 160 12 Jul 14:24 refs
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 logs
+drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24 info
+-rw-r--r-- 1 maclarel staff 73 12 Jul 14:24 description
+drwxr-xr-x 13 maclarel staff 416 12 Jul 14:24 hooks
+drwxr-xr-x 5 maclarel staff 160 12 Jul 14:24 refs
+-rw-r--r-- 1 maclarel staff 23 12 Jul 14:24 HEAD
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24 logs
+-rw-r--r-- 1 maclarel staff 313 12 Jul 14:24 config
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+drwxr-xr-x 12 maclarel staff 384 12 Jul 14:24 .git
+maclarel@laptocat:~/demo/demo_repository$ vi README.md
+maclarel@laptocat:~/demo/demo_repository/.git$ cd.
+drwxr-xr-x 3 maclarel staff 96 12 Jul 14:24
+drwxr-xr-x 4 maclarel staff 128 12 Jul 14:24
+maclarel@laptocat:~/demo/demo_repository$ git add -A
+maclarel@laptocat:~/demo/demo_repository$ git status
+maclarel@laptocat:~/demo/demo_repository$ git commit -m "Adding changes to the README file as part of the demonstration"
+maclarel@laptocat:~/demo/demo_repository$ git push</nav><p data-t-start=547.3># demo_repository
+Demonstration repository
+Look! I'm making changes! How exciting!
+maclarel@laptocat:~/demo/demo_repository$ git pull
+<span data-t-start=570.6>Demonstration repository
+Look! I'm making changes! How exciting!
+Look, it's another change!
+maclarel@laptocat:~/demo/demo_repository$
+</span>SUSHOL<nav data-t-start=547.3 data-t-end=556.4>maclarel@laptocat:~/demo/demo_repository$ cat README.md</nav><nav data-t-start=556.4>maclarel@laptocat:~/demo/demo_repository$ cat README.md
+remote: Enumerating objects: 5, done.
+remote: Counting objects: 100% (5/5), done.
+remote: Compressing objects: 100% (2/2), done.
+remote: Total 3 (delta 1), reused 0 (delta 0), pack-reused 0
+Unpacking objects: 100% (3/3), done.
+From github.com:maclarel/demo_repository
+84678c9..fa045d4 master
+-&gt; origin/master
+Updating 84678c9..fa045d4
+Fast-forward
+README.md | 2 ++
+1 file changed, 2 insertions(+)
+maclarel@laptocat:~/demo/demo_repository$ cat README.md</nav><img src=assets/image-2.webp alt="a person holding a microphone." data-t-end=547.3><img src=assets/image-3.webp alt="a person holding a camera." data-t-start=421.9 data-t-end=424.9><img src=assets/image-4.webp alt="a person holding a camera." data-t-start=556.4>
+<p class=speech data-t-start=313.5>So I've just got a blank directory here, nothing in it. And we're going to do git clone, and then we're going to paste in that URL that we copied from the UI. You can see cloning into demo repository. So take a look, there's my repository. Let's actually change into it. And we've got our readme file. You'll notice we also have this .git directory.
+<p class=speech data-t-start=335.4>And what that is is effectively the definition of the repository. So while we built this on GitHub, at the end of the day, you could take this repository and contribute it back to any of these services, any get-backed service. Next thing we're going to do here is edit the readme. So we're going to introduce some changes, and then we're going to stage those changes, commit them to the repository, so make them a change officially, and push that back up to github.com, where we're going to be able to see those changes.
+<p class=speech data-t-start=364>So coming in here, we can see we have our readme file. So let's edit that. So by readme, and it just says demonstration repository. So let's put something new in here. Look, I'm making changes. How exciting. And then we're going to save and quit those. So what I can do at this point, if I'm ever working on a larger repository, for example, I want to know everything that I've changed before I push anything through. So I can just run git status.
+<p class=speech data-t-start=394.8>And that's going to show me that for the most part, my branch is up to date and I've only modified one file here, which is my readme.md. The next thing we're going to do is take those changes and stage them, meaning when I make a commit, I want those changes to be included. Right now, we just want to add everything we've changed, which is a decent sort of blanket approach to it. So we're going to run git add-a for adding everything.
+<p class=speech data-t-start=423>So now if we run git status again, we can see that we do have a change that's going to be committed, and it is that readme file. Next up, we're going to add a commit message to this. And where commit messages matter is there's sort of a human description of what change you're making. So we're going to do git commit, which is going to create the commit. We're going to do dash m for the message, and we're going to say adding changes to the readme file as part of the demonstration. Hit enter. There we go.
+<p class=speech data-t-start=454.8>And now, the next step is to push the change up. And I'll be frank, I can never remember this command in full, so I'm going to run git push. And what this will do, if the repository is already configured, is it will push the changes up. And if it's not already configured, it will give me an error and tell me which command to run to set the upstream repository. And because we cloned this from GitHub, it looks like it already has it in there, so everything is updated. At this point, we're going to change back to the web UI, and I want to see if my changes are actually there.
+<p class=speech data-t-start=485.1>So I'm just going to refresh this page. And sure enough, look, I'm making changes. How exciting. My changes are up there. The other thing we can do through GitHub is make changes directly in the UI. So very small ones, for example. So in this case, I'm going to add a new line that just says, look, it's another change. I really can't spell. Look, it's another change. We're going to say we're updating the readme for the demo.
+<p class=speech data-t-start=516>and we're not going to add a detailed description in this case, just to keep things easy. We're going to commit directly onto the master branch, which you may see these days referred to as main in some cases. This case, the default it created is master for me. I'm going to commit those changes now. So when we take a look at this file through the UI, we can see, look, it's another change. Coming back to the command line now though, I'm just going to clear my screen so we have some more continuity.
+<p class=speech data-t-start=542.3>If I take a look in here and I do a cat on the readme, you'll notice I don't have that last change we made. What I need to do here is a pull, or synchronizing my local repository with the upstream. So I'm going to run git pull, and it's going to say, okay, there are changes to this file, two insertions, let's pull them down and give you that version locally. So if I run that same thing again to cat that readme to see what's in it, you can see that we have the newest change now.
+</section>
+</body></html>

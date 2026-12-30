@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "video": {
+    "input": "https://www.youtube.com/watch?v=jhgoGnYgPuY",
+    "seconds": 571.6044,
+    "width": 1920,
+    "height": 1080
+  },
+  "tokens": 14056,
+  "tokensPerMinute": 1475.426,
+  "compression": {
+    "frames": 572,
+    "tokensPerFrame": 1568,
+    "ratio": 63.8088
+  },
+  "stage4": {
+    "minSsim": 0.88,
+    "shots": [
+      {
+        "shot": 1,
+        "start": 12.746,
+        "end": 17.4508,
+        "ssim": 0.9439,
+        "psnr": 16.3361,
+        "passed": true,
+        "firstSsim": 0.9439,
+        "moments": [
+          {
+            "t": 14.2308,
+            "ssim": 0.9239
+          },
+          {
+            "t": 17.0003,
+            "ssim": 0.964
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 4,
+        "start": 159.4926,
+        "end": 160.2601,
+        "ssim": 0.0824,
+        "psnr": 0.3668,
+        "passed": false,
+        "firstSsim": 0.0824,
+        "moments": [
+          {
+            "t": 159.9764,
+            "ssim": 0.0824
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 6,
+        "start": 178.6451,
+        "end": 309.1088,
+        "ssim": 0.5993,
+        "psnr": 5.7334,
+        "passed": false,
+        "firstSsim": 0.5993,
+        "moments": [
+          {
+            "t": 179.229,
+            "ssim": 0.5877
+          },
+          {
+            "t": 196.9133,
+            "ssim": 0.5885
+          },
+          {
+            "t": 211.628,
+            "ssim": 0.5848
+          },
+          {
+            "t": 261.9449,
+            "ssim": 0.5956
+          },
+          {
+            "t": 280.697,
+            "ssim": 0.6217
+          },
+          {
+            "t": 307.8575,
+            "ssim": 0.6175
+          }
+        ],
+        "repairs": []
+      },
+      {
+        "shot": 7,
+        "start": 309.1088,
+        "end": 571.6044,
+        "ssim": 0.6893,
+        "psnr": 8.3209,
+        "passed": false,
+        "firstSsim": 0.6893,
+        "moments": [
+          {
+            "t": 310.0263,
+            "ssim": 0.8576
+          },
+          {
+            "t": 368.6516,
+            "ssim": 0.7505
+          },
+          {
+            "t": 421.9381,
+            "ssim": 0.7496
+          },
+          {
+            "t": 476.4259,
+            "ssim": 0.7524
+          },
+          {
+            "t": 514.8643,
+            "ssim": 0.1974
+          },
+          {
+            "t": 570.6867,
+            "ssim": 0.8282
+          }
+        ],
+        "repairs": []
+      }
+    ],
+    "loops": [
+      {
+        "loop": 0,
+        "shots": 4,
+        "frames": 15,
+        "pages": 1,
+        "seconds": 2.1755,
+        "decodeSeconds": 1.406,
+        "modelSeconds": 0
+      }
+    ],
+    "setupSeconds": 0.8214,
+    "vramMiB": 189.6836,
+    "text": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "read": 1890,
+      "shown": 1890,
+      "equal": 1890
+    },
+    "blockedRequests": []
+  },
+  "seconds": 238.1414
+}
