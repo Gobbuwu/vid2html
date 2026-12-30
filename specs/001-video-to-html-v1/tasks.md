@@ -103,7 +103,7 @@
 ## Phase 8: Release v1.0.0
 - [x] **T8.1** Install from a fresh clone with the commands of the README, fix what breaks, and pin all versions.
 - [x] **T8.2** Put two demo pages from CC BY videos and a landing page into `docs/`.
-- [ ] **T8.3** Document the reading test and its lost points in `eval/`.
+- [x] **T8.3** Document the reading test and its lost points in `eval/`.
 - [ ] **T8.4** Write `DESIGN.md`.
 - [ ] **T8.5** Run the tests that need no graphics card on GitHub.
 - [ ] **T8.6** Write `README.md`, `LICENSE` and the draft of the release notes, and set the version.
