@@ -1,0 +1,5 @@
+* text=auto
+# Compared letter by letter, or served as they are.
+docs/** text=auto eol=lf
+test/fixtures/** text=auto eol=lf
+*.webp binary
