@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>git-basics-clip</title>
+<meta name="description" content="A video as text. data-t-start and data-t-end are seconds of the video; without them, those of the element around it count. p.speech is what is said from then on. In data-scene=&quot;2d&quot;, other text is the text on the screen, listed once, where it first appears.">
+<style>body{margin:0;font:16px sans-serif}section{display:flow-root;white-space:pre-line;min-height:100vh}pre{white-space:pre}.speech{font-style:italic}img{max-width:100%}.speech:has(~.speech[data-active]){display:none}</style>
+<script type="application/ld+json" id="transcript">{"@context":"https://schema.org","@type":"VideoObject","name":"git-basics-clip","duration":"PT95S","inLanguage":"en"}</script>
+<script src="./seek-runtime.js"></script></head><body>
+<section data-scene=2d data-t-start=0 data-t-end=95>
+<p data-t-end=7.9>Create an empty project
+$ git init
+Initialized empty Git repository in /home/andy/sayings/.git/
+x
+H<nav>Starting a new project
+Andy Balaam</nav><pre><code data-t-start=7.9 data-t-end=64.9>Ask git what's happening
+ $ git status
+  # On branch master
+  #
+  # Initial commit
+  #
+  # Untracked files:
+     (use "git add &lt;file&gt;..." to include in what will be committed)
+       northern.txt
+  nothing added to commit but untracked files present (use "git add" to track)
+                                                                                                 x</code></pre><p data-t-start=64.9 data-t-end=87.9>Add the file to source control
+$git add northern.txt<pre><code data-t-start=87.9>The file is "staged"
+ $ git status
+  # On branch master
+  #
+  # Initial commit
+  #
+  # Changes to be committed:
+    (use "git rm --cached &lt;file&gt;..." to unstage)
+  ＃＃＃＃
+      new file: northern.txt
+                                                                                       x</code></pre><img src=assets/inset-1.webp alt="camera picture in the corner">
+<p class=speech data-t-start=0.6>Git won't make any more directories, it only makes that one .git directory in there. So it's put some stuff in there which we don't need to look at. And then we can type this command that we type a lot to find out, to ask Git what's going on. So the command that we use to say to Git what's going on is git status. What it tells you is some stuff that we don't need to look at about the branch we're on. And then as we go further down there's a section that says untracked files.
+<p class=speech data-t-start=31.4>And under untracked files, there is one file called northern.txt. So what it means by untracked is this is a file that Git doesn't know anything about, that it's not yet tracking, but it's noticed that it's there. So Git, in the grand tradition of source control systems like CVS and Subversion, does notice when you've added new files, even if it knows nothing about them.
+<p class=speech data-t-start=58.7>Source control systems don't notice that, and you have to remember which I found. Very hard to work with. OK, so now that we've asked Git what's going on, and we've remembered that we've added this file and we haven't told Git about it, we'll do what we do to tell Git about it. So what we do to tell Git about it is we say Git add, and then the file name. And that tells Git you should start knowing about this. And also you should put
+<p class=speech data-t-start=88>the file in the cache or the staging area which I will talk about in a minute.
+</section>
+</body></html>

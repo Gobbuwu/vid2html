@@ -1,0 +1,11 @@
+Seconds 200 to 295 of this video, as vid2html read them on 2026-12-30:
+
+  How to use git (the basics)
+  by Andy Balaam (https://www.youtube.com/@ajbalaam)
+  https://www.youtube.com/watch?v=dwbHi8Bdis4
+
+It is marked on YouTube as "Creative Commons Attribution license (reuse allowed)":
+  https://creativecommons.org/licenses/by/4.0/
+
+scene-ir.json is what the compiler gets, expected.html is the page it has to make from it.
+Changed: converted to text by vid2html. The author has not endorsed this.

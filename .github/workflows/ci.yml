@@ -1,0 +1,54 @@
+# What can be tested without a graphics card: the HTML compiler, the validator, the schema and the page runtime (Node.js),
+# and the rules for text, tables, ticked boxes and boards (Python). The tests in test/gpu need an NVIDIA card and run on
+# a developer's computer: npm run test:gpu.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compiler:
+    name: HTML compiler (Node.js)
+    runs-on: windows-latest # the package is for Windows only
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node eval/score.mjs
+
+  worker:
+    name: Reading rules (Python)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      # The versions of the worker, without PyTorch and the models, which these tests do not use.
+      - name: Install NumPy and OpenCV
+        run: |
+          $pins = Get-Content ml_worker/requirements.txt | Where-Object { $_ -match '^(numpy|opencv-python-headless)==' }
+          if ($pins.Count -ne 2) { throw "Expected two pins, found: $pins" }
+          python -m pip install --no-deps $pins
+      - run: python -X utf8 -m unittest discover -v -s ml_worker
