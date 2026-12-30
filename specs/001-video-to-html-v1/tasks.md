@@ -106,4 +106,4 @@
 - [x] **T8.3** Document the reading test and its lost points in `eval/`.
 - [x] **T8.4** Write `DESIGN.md`.
 - [ ] **T8.5** Run the tests that need no graphics card on GitHub.
-- [ ] **T8.6** Write `README.md`, `LICENSE` and the draft of the release notes, and set the version.
+- [x] **T8.6** Write `README.md`, `LICENSE` and the draft of the release notes, and set the version.
