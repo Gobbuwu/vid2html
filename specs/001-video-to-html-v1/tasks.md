@@ -1,5 +1,7 @@
 # Implementation Tasks: vid2html (v1)
 
+> The first public release is **v1.0.0** and has everything below. The names v1.1, v1.2 and v1.3 in the headings of Phases 5 to 7 and in `spec.md`, and "v1.0" as the name of the state before Phase 5, were internal steps before that release.
+
 ## Phase 0: Repo Scaffolding, Hardware Pinning & Security Harness
 - [x] **T0.1** Initialize repo with `.specify/` docs and vendor `TongDucThanhNam/seek2mp4` (v0.2.9, Apache-2.0) into `vendor/seek2mp4/`.
 - [x] **T0.2** Verify MSVC + Windows SDK + `node-gyp` build of `seek2mp4_gpu.node` on the Lenovo 16ACH6H (RTX 3060).
@@ -97,3 +99,11 @@
 - [x] **T7.5** Repeat the checks.
   - `npm run bench -- --fresh` without a model: all limits hold (at most 5,318 tokens per minute, at least 18.0x fewer than one picture per second, F1 1.0, at most 2.7 s for the check, no leaks). The 4.5-hour page: F1 1.0 (it was 0.9987), 289 s for Stage 3 and 4; 82 of 1,461 shots reach an SSIM of 0.88 (96 before).
   - The 70 questions of T5.3 were not asked again. The pages of the ten clips have the same words, states and pictures as those of v1.1, so what was in them to answer with is still there.
+
+## Phase 8: Release v1.0.0
+- [x] **T8.1** Install from a fresh clone with the commands of the README, fix what breaks, and pin all versions.
+- [x] **T8.2** Put two demo pages from CC BY videos and a landing page into `docs/`.
+- [x] **T8.3** Document the reading test and its lost points in `eval/`.
+- [x] **T8.4** Write `DESIGN.md`.
+- [ ] **T8.5** Run the tests that need no graphics card on GitHub.
+- [x] **T8.6** Write `README.md`, `LICENSE` and the draft of the release notes, and set the version.

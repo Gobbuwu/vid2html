@@ -1,0 +1,1458 @@
+[
+ {
+  "id": "01.1",
+  "kind": "speech",
+  "question": "What is the speaker's name and what is the show/channel called?",
+  "key": "Kyle; Web Dev Simplified",
+  "runs": {
+   "states-no-model": {
+    "answer": "Kyle; Web Dev Simplified",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Kyle; Web Dev Simplified",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Kyle; Web Dev Simplified",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "01.2",
+  "kind": "speech",
+  "question": "Besides security and bug avoidance, what bonus does the speaker promise if you do everything in the video correctly?",
+  "key": "Saves time writing code, and saves tokens/time when AI implements the code",
+  "runs": {
+   "states-no-model": {
+    "answer": "It saves time writing code, and saves tokens and time if you use AI to implement the code",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "It will also save you tons of tokens and time if you use AI to implement your code",
+    "points": 0.5
+   },
+   "early-with-model": {
+    "answer": "It saves not only time writing code but also tons of tokens and time if you use AI to implement the code",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "01.3",
+  "kind": "screen",
+  "question": "A diagram is shown near the end. What are the headings of its groups of boxes?",
+  "key": "Code, Storage, AI, Other (all four)",
+  "lost": {
+   "group": "layout",
+   "reason": "The four headings are on the page, but as loose words between the boxes. Nothing marks them as headings."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "Partly: the page's diagram text includes Code, Storage, AI and Other; it does not state which words are group headings",
+    "points": 0.5
+   },
+   "early-no-model": {
+    "answer": "Partial: words on the diagram include Code, Storage, Database, Other and AI, but the page does not show which are group headings",
+    "points": 0.5
+   },
+   "early-with-model": {
+    "answer": "Code and Storage (\"AI\" and \"Other\" also appear later as loose on-screen words, not as built groups)",
+    "points": 0.5
+   }
+  }
+ },
+ {
+  "id": "01.4",
+  "kind": "screen",
+  "question": "In that diagram, which boxes are in the first (upper) row under the heading 'Code'?",
+  "key": "Service Layer, Database Integration, Source of Truth",
+  "lost": {
+   "group": "layout",
+   "reason": "The words of all boxes are there, but not which box stands in which row or under which heading."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "Service Layer; Database Integration; Source of Truth",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "01.5",
+  "kind": "screen",
+  "question": "In that diagram, which boxes belong to the heading 'Other'?",
+  "key": "Static vs Dynamic; Editable UI?",
+  "lost": {
+   "group": "layout",
+   "reason": "As 01.4: \"Static vs Dynamic\" and \"Editable UI?\" are split into separate words, without a link to the heading \"Other\"."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page (\"Other\" appears only as a loose word; no boxes are assigned to it)",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "01.6",
+  "kind": "visual",
+  "question": "How do the boxes Adhoc/RBAC/ABAC/ReBAC differ in look from the boxes in the row above them?",
+  "key": "They are blue (outline and text), the row above is white",
+  "lost": {
+   "group": "look",
+   "reason": "Colors of shapes are not recorded."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "Adhoc/RBAC/ABAC/ReBAC have blue borders and blue text; the row above has white borders and white text",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "01.7",
+  "kind": "visual",
+  "question": "During the first 50 seconds there is no diagram. What does the picture show (person, clothes, surroundings)?",
+  "key": "Man in blue T-shirt talking to camera in a room, window with trees at right, dark door at left (needs man + blue shirt + one surrounding)",
+  "lost": {
+   "group": "look",
+   "reason": "Camera footage. The page has six keyframes with empty alt texts, and the reader got only the text of the page."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "A young man with styled blonde hair and a blue t-shirt, talking to the camera; light grey walls, dark wooden door on the left, window with green trees on the right",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "02.1",
+  "kind": "screen",
+  "question": "What is the name of the demo application?",
+  "key": "Orbit",
+  "runs": {
+   "states-no-model": {
+    "answer": "Orbit (Orbit — Task boards)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Orbit",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Orbit (tab title \"Orbit — Task boards\")",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "02.2",
+  "kind": "screen",
+  "question": "Which demo users can be chosen in the user menu, and which department is each in?",
+  "key": "Liam Walker Engineering; Maya Chen Design; Nia Okafor Design; Sofia Reyes Marketing; Theo Martin Design",
+  "runs": {
+   "states-no-model": {
+    "answer": "Maya Chen – Design; Liam Walker – Engineering; Nia Okafor – Design (read only); Sofia Reyes – Marketing; Theo Martin – Design",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Liam Walker (Engineering); Maya Chen (Design); Nia Okafor (Design, read only); Sofia Reyes (Marketing); Theo Martin (Design)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Liam Walker (Engineering), Maya Chen (Design), Nia Okafor (Design), Sofia Reyes (Marketing), Theo Martin (Design)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "02.3",
+  "kind": "screen",
+  "question": "For the task 'Offline states': what are its status, assignee, creator and due date?",
+  "key": "In progress; Maya Chen; Liam Walker; October 20, 2026",
+  "runs": {
+   "states-no-model": {
+    "answer": "Status: In progress; assignee: Maya Chen; creator: Liam Walker; due: October 20, 2026",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Status In progress; assignee Maya Chen; created by Liam Walker; due October 20, 2026",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Status In progress; assignee Maya Chen; created by Liam Walker; due October 20, 2026",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "02.4",
+  "kind": "screen",
+  "question": "On the Website Redesign board, in which column is 'Homepage wireframes', and what are its priority and due date?",
+  "key": "In progress; High; Oct 15",
+  "runs": {
+   "states-no-model": {
+    "answer": "In progress; priority HIGH; due October 15, 2026",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "In progress; HIGH; due October 15, 2026",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "In progress column; HIGH; due October 15, 2026 per the detail panel (the board text shows \"Oct 2\")",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "02.5",
+  "kind": "screen",
+  "question": "What role label does the board show for Maya Chen, and what role label for Theo Martin?",
+  "key": "Maya: Project manager; Theo: Member",
+  "runs": {
+   "states-no-model": {
+    "answer": "Maya Chen: Project manager; Theo Martin: Member",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Maya Chen: Project manager; Theo Martin: Member",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Maya Chen: Project manager; Theo Martin: Member",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "02.6",
+  "kind": "structure",
+  "question": "Which boards does the sidebar list for Theo Martin, compared with Maya Chen?",
+  "key": "Theo: only Website Redesign; Maya: Website Redesign and Mobile App",
+  "lost": {
+   "group": "merging",
+   "reason": "A text is listed once, where it first appears. The board list of the second user repeats earlier words, so the page does not say what that list lacks."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "Partly: Maya's sidebar lists Website Redesign and Mobile App; Theo's board list is not in page",
+    "points": 0.5
+   },
+   "early-no-model": {
+    "answer": "Maya: Website Redesign and Mobile App; Theo's boards: not in page",
+    "points": 0.5
+   },
+   "early-with-model": {
+    "answer": "Maya: Website Redesign and Mobile App. Theo's sidebar list: not in page",
+    "points": 0.5
+   }
+  }
+ },
+ {
+  "id": "02.7",
+  "kind": "speech",
+  "question": "Why can Maya open the Mobile App board although she is in the design department?",
+  "key": "She was invited to it",
+  "runs": {
+   "states-no-model": {
+    "answer": "She has been invited to that board",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "She has been invited to that board",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "She has been invited to that board",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "03.1",
+  "kind": "screen",
+  "question": "The editor's search for 'PERMISSION:' reports how many results in how many files?",
+  "key": "34 results in 6 files",
+  "runs": {
+   "states-no-model": {
+    "answer": "34 results in 6 files",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "34 results in 6 files",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "34 results in 6 files",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "03.2",
+  "kind": "screen",
+  "question": "Which function and which file is open in the code editor?",
+  "key": "getBoardDetail in board-data.ts (src/lib)",
+  "runs": {
+   "states-no-model": {
+    "answer": "getBoardDetail in src/lib/board-data.ts",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "getBoardDetail in board-data.ts (src/lib)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "getBoardDetail in board-data.ts (src/lib)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "03.3",
+  "kind": "change",
+  "question": "The speaker edits one line of the permissions object. Which property changes, from what value to what value?",
+  "key": "createTask: from access.role === \"manager\" to \"member\"",
+  "lost": {
+   "group": "timing",
+   "reason": "The edit was finished and undone again between the keyframes at 13.6 s (list of suggestions open) and 26.5 s (old value back). No keyframe shows the new value \"member\", so it is not on the page."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "Partly: \"viewer\" appears in the code from 13.6 to 26.5 s; which property changes and its old and new values are not clearly in page",
+    "points": 0
+   },
+   "early-no-model": {
+    "answer": "Partial: apparently createTask, originally \"manager\"; \"viewer\" appears during the edit, but the exact new expression is not in page",
+    "points": 0.5
+   },
+   "early-with-model": {
+    "answer": "Partly in page: apparently createTask (speaker: more than managers can now create), originally role \"manager\"; \"viewer\" appears during the edit, but the exact new value is not in page",
+    "points": 0.5
+   }
+  }
+ },
+ {
+  "id": "03.4",
+  "kind": "screen",
+  "question": "After the edit, what role do manageTasks and manageAccess require?",
+  "key": "manager",
+  "runs": {
+   "states-no-model": {
+    "answer": "\"manager\"",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "\"manager\" for both manageTasks and manageAccess",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "\"manager\"",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "03.5",
+  "kind": "speech",
+  "question": "Which of the approaches in the diagram does the speaker say this code uses?",
+  "key": "Ad hoc",
+  "runs": {
+   "states-no-model": {
+    "answer": "Ad hoc (with a bit of a service layer)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Ad hoc (with a bit of a service layer)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Ad hoc (with a bit of a service layer)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "03.6",
+  "kind": "visual",
+  "question": "At about 34 seconds and again at about 57 seconds the speaker selects a box in the diagram. Which box each time?",
+  "key": "34 s: Service Layer; 57 s: Database Integration",
+  "lost": {
+   "group": "timing",
+   "reason": "The selection at 57 s was found. The one at 34 s falls between two keyframes and was not recorded."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "At about 34 s: not in page; at about 57 s: Database Integration",
+    "points": 0.5
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "03.7",
+  "kind": "speech",
+  "question": "What problem can arise when the permission is updated in only one place?",
+  "key": "UI and backend get out of sync (desync), giving bugs/annoyance",
+  "runs": {
+   "states-no-model": {
+    "answer": "UI and backend get out of sync, leading to bugs or annoyances for users",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "UI and backend get out of sync, leading to bugs or annoyances for users",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "UI and backend get out of sync, leading to bugs or annoyances for users",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "04.1",
+  "kind": "screen",
+  "question": "What does the function can() return when the user is null?",
+  "key": "false",
+  "runs": {
+   "states-no-model": {
+    "answer": "false",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "false",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "false",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "04.2",
+  "kind": "structure",
+  "question": "Exactly which permissions does the role 'viewer' have?",
+  "key": "project:read:global-department, project:read:own-department, document:read",
+  "lost": {
+   "group": "merging",
+   "reason": "The code was scrolled. Lines that occur under several roles were merged into one place, so the list for \"viewer\" is incomplete."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "Partly: includes project:read:global-department; the complete list is not in page",
+    "points": 0.5
+   },
+   "early-no-model": {
+    "answer": "Full list not in page; only \"project:read:global-department\" is clearly shown under viewer",
+    "points": 0.5
+   },
+   "early-with-model": {
+    "answer": "Partial: only \"project:read:global-department\" is shown for viewer; the complete list is not in page",
+    "points": 0.5
+   }
+  }
+ },
+ {
+  "id": "04.3",
+  "kind": "structure",
+  "question": "Which permission does the role 'author' have that the role 'editor' does not?",
+  "key": "document:create",
+  "lost": {
+   "group": "merging",
+   "reason": "Same merge as 04.2: the blocks of \"author\" and \"editor\" ran together, so they cannot be compared."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "04.4",
+  "kind": "structure",
+  "question": "Exactly which permissions does 'admin' have?",
+  "key": "project:create, project:read:all, project:update, project:delete, document:create, document:read, document:update, document:delete",
+  "runs": {
+   "states-no-model": {
+    "answer": "project:create, project:read:all, project:update, project:delete, document:create, document:read, document:update, document:delete",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "project:create, project:read:all, project:update, project:delete, document:create, document:read, document:update, document:delete",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "project:create, project:read:all, project:update, project:delete, document:create, document:read, document:update, document:delete",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "04.5",
+  "kind": "structure",
+  "question": "Which permission check guards the 'Edit Project' button, and which guards 'New Document'?",
+  "key": "project:update; document:create",
+  "runs": {
+   "states-no-model": {
+    "answer": "Edit Project: can(user, \"project:update\"); New Document: can(user, \"document:create\")",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Edit Project: can(user, \"project:update\"); New Document: can(user, \"document:create\")",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Edit Project: can(user, \"project:update\"); New Document: can(user, \"document:create\")",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "04.6",
+  "kind": "screen",
+  "question": "The search for 'PERMISSION:' reports how many results in how many files?",
+  "key": "25 results in 10 files",
+  "runs": {
+   "states-no-model": {
+    "answer": "25 results in 10 files",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "25 results in 10 files",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "25 results in 10 files",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "04.7",
+  "kind": "speech",
+  "question": "For what kind of projects does the speaker recommend role-based access control?",
+  "key": "Simpler projects without complicated permissions",
+  "runs": {
+   "states-no-model": {
+    "answer": "Many projects, especially simpler ones without really complicated permissions",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Many projects, especially simpler ones without really complicated permissions",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Simpler projects without really complicated permissions",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "05.1",
+  "kind": "screen",
+  "question": "Which four boxes are under the heading 'AI'?",
+  "key": "Token Efficiency, Ease of Review, Speed, Error Percentage",
+  "runs": {
+   "states-no-model": {
+    "answer": "Token Efficiency, Ease of Review, Error Percentage, Speed",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Token Efficiency, Ease of Review, Error Percentage, Speed (joined from word fragments on the page)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Token Efficiency; Ease of Review; Speed; Error Percentage",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "05.2",
+  "kind": "speech",
+  "question": "What share of applications should use attribute-based access control according to the speaker?",
+  "key": "about 95%",
+  "runs": {
+   "states-no-model": {
+    "answer": "About 95%",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "About 95%",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "About 95%",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "05.3",
+  "kind": "screen",
+  "question": "In getBoardRole, what is returned when there is no matching membership?",
+  "key": "\"member\" if user.departmentId === board.departmentId, otherwise null",
+  "runs": {
+   "states-no-model": {
+    "answer": "\"member\" if the user's departmentId equals the board's departmentId, otherwise null",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "\"member\" if user.departmentId equals board.departmentId, otherwise null",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "\"member\" if user.departmentId === board.departmentId, otherwise null",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "05.4",
+  "kind": "screen",
+  "question": "For which roles does canContribute return true?",
+  "key": "manager and member",
+  "runs": {
+   "states-no-model": {
+    "answer": "manager and member",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "manager and member",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "manager and member",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "05.5",
+  "kind": "screen",
+  "question": "Which fields does the type PermissionMembership have?",
+  "key": "boardId, userId, role",
+  "runs": {
+   "states-no-model": {
+    "answer": "boardId: string; userId: string; role: Role",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "boardId: string; userId: string; role: Role",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "boardId: string; userId: string; role: Role",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "05.6",
+  "kind": "visual",
+  "question": "Between 31 and 49 seconds the speaker selects two boxes of the 'Code' diagram one after the other. Which, in order?",
+  "key": "ABAC, then RBAC",
+  "runs": {
+   "states-no-model": {
+    "answer": "ABAC, then RBAC",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "05.7",
+  "kind": "speech",
+  "question": "What must a reviewer check in a pull request to see if permissions are right?",
+  "key": "The one permission file, and the uses of the can function",
+  "runs": {
+   "states-no-model": {
+    "answer": "That the permissions file is correct, and that every use of the can function wraps things in the correct permissions",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "The permissions file (that the permissions are lined up properly) and all uses of the can function (that they wrap things in the correct permissions)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Check the permission file is lined up properly, and check all uses of the can function to ensure everything is wrapped in the correct permissions",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "06.1",
+  "kind": "structure",
+  "question": "In 'policies', which task actions are decided by canContribute?",
+  "key": "edit, move, comment",
+  "runs": {
+   "states-no-model": {
+    "answer": "edit, move, comment",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "edit, move, comment",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "edit, move, comment",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "06.2",
+  "kind": "structure",
+  "question": "In 'policies', under what condition may someone who is not a manager assign a task?",
+  "key": "role is member, task has no assignee (null), and assigns it to themself",
+  "runs": {
+   "states-no-model": {
+    "answer": "They are a \"member\", the task has no assignee (assigneeId === null), and they assign it to themselves (assigneeId === context.user.id)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Their board role is \"member\", the task has no assignee (task.assigneeId === null) and they assign it to themselves (assigneeId === context.user.id)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Their board role is \"member\", the task has no assignee (assigneeId === null), and they assign it to themselves (assigneeId === context.user.id)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "06.3",
+  "kind": "structure",
+  "question": "In 'policies', which board actions require isManager?",
+  "key": "createTask, manageTasks, invite",
+  "runs": {
+   "states-no-model": {
+    "answer": "createTask, manageTasks, invite",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "createTask, manageTasks, invite",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "createTask, manageTasks, invite",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "06.4",
+  "kind": "screen",
+  "question": "Which git branch does the speaker check out in the terminal, and from which branch?",
+  "key": "6-basic-abac, from 4-basic-rbac",
+  "runs": {
+   "states-no-model": {
+    "answer": "Checks out 6-basic-abac, from 4-basic-rbac (shown in the terminal; not said aloud)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Checks out 6-basic-abac, from 4-basic-rbac",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Checks out 6-basic-abac, from 4-basic-rbac",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "06.5",
+  "kind": "structure",
+  "question": "In addAuthorPermissions, which conditions must hold for an author to update a document?",
+  "key": "projectId = project.id, isLocked false, status draft, creatorId = user.id",
+  "runs": {
+   "states-no-model": {
+    "answer": "Document's projectId is a department project's id, isLocked false, status \"draft\", creatorId is the author (user.id)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Document is in a project of the author's department (projectId: project.id), isLocked: false, status \"draft\", creatorId = user.id",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "projectId: project.id (a project in their department or with no department), isLocked: false, status: \"draft\", creatorId: user.id",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "06.6",
+  "kind": "structure",
+  "question": "In addAuthorPermissions, documents of which statuses may an author read without being the creator?",
+  "key": "published and archived",
+  "runs": {
+   "states-no-model": {
+    "answer": "published and archived",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "published and archived",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "published and archived",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "06.7",
+  "kind": "speech",
+  "question": "What example does the speaker give of a rule based on the day?",
+  "key": "Deny all pull requests on Friday",
+  "runs": {
+   "states-no-model": {
+    "answer": "Deny all pull requests if today is Friday",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "If today is Friday, you might deny all pull requests",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "If today is Friday, deny all pull requests",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "07.1",
+  "kind": "structure",
+  "question": "In addEditorPermissions, which document fields may an editor update, and when is it not allowed?",
+  "key": "content, title, status; not on weekends (or when locked)",
+  "runs": {
+   "states-no-model": {
+    "answer": "content, title, status; not allowed on weekends (only if !isWeekend); also requires isLocked false",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "content, title, status; not allowed on weekends (only if !isWeekend)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Fields content, title, status (on unlocked documents in department projects); not allowed on weekends (only if !isWeekend)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "07.2",
+  "kind": "structure",
+  "question": "In addAuthorPermissions, which document fields may an author update?",
+  "key": "content, title",
+  "runs": {
+   "states-no-model": {
+    "answer": "content, title",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "content, title",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "content, title",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "07.3",
+  "kind": "screen",
+  "question": "What is the exact name of the function that turns permissions into a database filter, and which ORM is used?",
+  "key": "toDrizzleWhere; Drizzle",
+  "runs": {
+   "states-no-model": {
+    "answer": "toDrizzleWhere (in the code; the speech text reads \"toDrizzleWare\"); Drizzle ORM",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "toDrizzleWhere (the speech transcript has \"toDrizzleWare\"); ORM: Drizzle",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "toDrizzleWhere (heard in speech as \"toDrizzleWare\"); Drizzle ORM",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "07.4",
+  "kind": "screen",
+  "question": "In that function, what happens if one of the conditions is null?",
+  "key": "returns early / undefined, i.e. no filter",
+  "runs": {
+   "states-no-model": {
+    "answer": "It returns early with no value (bare return), so no filter is built",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "It returns early with no value (if (conditions.some(cond => cond == null)) return)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "It returns early with no value (no filter is built)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "07.5",
+  "kind": "screen",
+  "question": "What does getProjectDocumentsService return if the user cannot read documents?",
+  "key": "empty array []",
+  "runs": {
+   "states-no-model": {
+    "answer": "An empty array []",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "An empty array []",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "An empty array []",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "07.6",
+  "kind": "screen",
+  "question": "What does getDocumentWithUserInfoService return if the user may not read the document?",
+  "key": "null",
+  "runs": {
+   "states-no-model": {
+    "answer": "null",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "null",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "null",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "07.7",
+  "kind": "speech",
+  "question": "What was wrong with the field-level checks in the version that AI built?",
+  "key": "Spread throughout front-end/back-end and repeated in multiple places, not a single source of truth",
+  "runs": {
+   "states-no-model": {
+    "answer": "They were spread throughout the whole application (frontend and backend) and repeated in multiple places",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "They were spread throughout the whole application (frontend and backend) and repeated in multiple places",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "They were spread throughout the entire application, frontend and backend, and repeated in multiple places",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "08.1",
+  "kind": "speech",
+  "question": "Which two products does the speaker name as examples of relationship-based systems?",
+  "key": "Google Drive, Dropbox",
+  "runs": {
+   "states-no-model": {
+    "answer": "Google Drive and Dropbox",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Google Drive and Dropbox",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Google Drive and Dropbox",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "08.2",
+  "kind": "speech",
+  "question": "What share of applications are not built that way according to the speaker?",
+  "key": "99%",
+  "runs": {
+   "states-no-model": {
+    "answer": "99%",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "99%",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "99%",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "08.3",
+  "kind": "screen",
+  "question": "Which three boxes are under the heading 'Storage'?",
+  "key": "Code, Database, JSON",
+  "runs": {
+   "states-no-model": {
+    "answer": "Code, Database, JSON (words that appear with 'Storage'; box layout not stated)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Code, JSON, Database",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "JSON, Code, Database (text appearing with 'Storage'; the page does not show which boxes sit under the heading)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "08.4",
+  "kind": "visual",
+  "question": "Which box of the diagram is selected at about 20 seconds, and which at about 43 seconds?",
+  "key": "20 s: ReBAC; 43 s: ABAC",
+  "runs": {
+   "states-no-model": {
+    "answer": "About 20 s: ReBAC; about 43 s: ABAC",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "08.5",
+  "kind": "screen",
+  "question": "What zoom level does the drawing application show?",
+  "key": "212%",
+  "runs": {
+   "states-no-model": {
+    "answer": "212%",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "212%",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "212%",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "08.6",
+  "kind": "speech",
+  "question": "Where have the permissions been stored in everything shown so far?",
+  "key": "In the code",
+  "runs": {
+   "states-no-model": {
+    "answer": "Pretty much exclusively inside the code",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Pretty much exclusively inside the code",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Pretty much exclusively inside the code",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "08.7",
+  "kind": "structure",
+  "question": "Which boxes are in the blue (lower) row under 'Code' in the diagram?",
+  "key": "Adhoc, RBAC, ABAC, ReBAC",
+  "lost": {
+   "group": "layout",
+   "reason": "As 01.4 and 01.6: neither the row nor the color of the boxes is recorded."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "The page names the models Adhoc, RBAC, ABAC, ReBAC; it does not state their colour or that they form the lower row under 'Code'",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "09.1",
+  "kind": "screen",
+  "question": "Which two boxes are under the heading 'Other'?",
+  "key": "Static vs Dynamic; Editable UI?",
+  "lost": {
+   "group": "layout",
+   "reason": "\"Editable UI?\" was found. The words of the other box are there, but in an order that does not show that they belong together."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "Page does not give the box layout; one box is \"Editable UI?\"; the other words there are Static, VS, Dynamic, Percentage, so the second box is not stated",
+    "points": 0.5
+   },
+   "early-no-model": {
+    "answer": "Static and Editable (inferred from text order after 'Other'; the page does not show the layout)",
+    "points": 0.5
+   },
+   "early-with-model": {
+    "answer": "\"Static VS Dynamic\" and \"Editable UI?\"",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "09.2",
+  "kind": "screen",
+  "question": "What are the selected Role and Sub-category above the permission matrix?",
+  "key": "Distributor; Westside park",
+  "runs": {
+   "states-no-model": {
+    "answer": "Role: Distributor; Sub-category: Westside park",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Role: Distributor; Sub-category: Westside park (inferred from text order)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Role: Distributor; Sub-category: Westside park",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "09.3",
+  "kind": "structure",
+  "question": "Which permission columns does the matrix have?",
+  "key": "View, Create, Modify, Cancel, Delete",
+  "runs": {
+   "states-no-model": {
+    "answer": "View, Create, Modify, Cancel, Delete",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "View, Create, Modify, Cancel, Delete",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "View, Create, Modify, Cancel, Delete",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "09.4",
+  "kind": "visual",
+  "question": "Among the items inside 'Purchase orders' in the matrix, which have 'Delete' ticked?",
+  "key": "Purchase Order Delivery Summary, Credit Note",
+  "runs": {
+   "states-no-model": {
+    "answer": "Purchase Order Delivery Summary and Credit Note (page does not show which rows are nested inside 'Purchase orders')",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "09.5",
+  "kind": "visual",
+  "question": "Which item inside 'Purchase orders' has no box ticked at all?",
+  "key": "Allow Budget Check Override",
+  "runs": {
+   "states-no-model": {
+    "answer": "Allow Budget Check Override",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "09.6",
+  "kind": "screen",
+  "question": "On which website is the permission matrix shown?",
+  "key": "dribbble.com",
+  "runs": {
+   "states-no-model": {
+    "answer": "dribbble.com (shots/22449475-WDS-Tabular-Permission-Matrix)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "dribbble.com (dribbble.com/shots/22449475-WDS-Tabular-Permission-Matrix)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "dribbble.com (dribbble.com/shots/22449475-WDS-Tabular-Permission-Matrix)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "09.7",
+  "kind": "speech",
+  "question": "For which common feature of applications does the speaker say such a matrix is typical?",
+  "key": "API keys",
+  "runs": {
+   "states-no-model": {
+    "answer": "API keys (toggling what a generated key may do)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "API keys (toggling what a generated API key may do)",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "API keys: generate a key and toggle on and off what it has permission to do",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "10.1",
+  "kind": "screen",
+  "question": "Which four boxes are under the heading 'AI'?",
+  "key": "Token Efficiency, Ease of Review, Speed, Error Percentage",
+  "runs": {
+   "states-no-model": {
+    "answer": "Token Efficiency, Ease of Review, Error Percentage, Speed (assembled from the words on screen; the heading 'AI' and layout are not stated)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Token Efficiency, Ease of Review, Error Percentage, Speed",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Token Efficiency, Ease of Review, Speed, Error Percentage (words joined from the page's text; the page shows no 'AI' heading or box layout)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "10.2",
+  "kind": "speech",
+  "question": "Which system does the speaker recommend in summary, with which two properties?",
+  "key": "(attribute-)based access control, single source of truth, service layer",
+  "runs": {
+   "states-no-model": {
+    "answer": "Attribute-based (ABAC; the speech is cut to \"based access control\", ABAC is the selected box), with a single source of truth and a services layer approach",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "A \"...-based access control\" system (the first word of its name is not in page), with a single source of truth and a services layer approach for all mutations and data reads",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "A \"...based access control system\" (the first part of the name is not in page), with a single source of truth and a services layer approach for all mutations and reading of data",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "10.3",
+  "kind": "speech",
+  "question": "What is the bonus point, and what does it do?",
+  "key": "Integrate with the database: converts the source of truth into database queries",
+  "runs": {
+   "states-no-model": {
+    "answer": "Direct database integration: it converts the single source of truth into actual database queries that return the correct information",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "Direct database integration: it converts the single source of truth into actual database queries that return the correct information",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Direct database integration: it converts the single source of truth into actual database queries that return the correct information",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "10.4",
+  "kind": "visual",
+  "question": "Which box of the diagram is selected at about 4 seconds, and which at about 12 seconds?",
+  "key": "4 s: Service Layer; 12 s: Database Integration",
+  "lost": {
+   "group": "timing",
+   "reason": "The second selection is right. The first changed between two keyframes; the page dates the change to 4.5 s, the question asked about 4 s."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "About 4 s: Source of Truth; about 12 s: Database Integration",
+    "points": 0.5
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "10.5",
+  "kind": "visual",
+  "question": "What covers the left part of the picture during the last 10 seconds?",
+  "key": "A blue (gradient) slanted panel / end card",
+  "lost": {
+   "group": "look",
+   "reason": "A colored panel without text. Shapes without text leave nothing on the page."
+  },
+  "runs": {
+   "states-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-no-model": {
+    "answer": "not in page",
+    "points": 0
+   },
+   "early-with-model": {
+    "answer": "not in page",
+    "points": 0
+   }
+  }
+ },
+ {
+  "id": "10.6",
+  "kind": "speech",
+  "question": "What two things does the speaker point to at the end for learning more?",
+  "key": "A full video on the systems; a full course that is a live workshop",
+  "runs": {
+   "states-no-model": {
+    "answer": "A full video covering the various systems, and a full course (with a giant live workshop)",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "A full video on implementing these systems from scratch (good vs bad code), and a full course / giant live workshop",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "A full video covering these systems and a full course (a giant live workshop is also mentioned)",
+    "points": 1
+   }
+  }
+ },
+ {
+  "id": "10.7",
+  "kind": "screen",
+  "question": "Which website is the diagram drawn in?",
+  "key": "excalidraw.com",
+  "runs": {
+   "states-no-model": {
+    "answer": "excalidraw.com",
+    "points": 1
+   },
+   "early-no-model": {
+    "answer": "excalidraw.com",
+    "points": 1
+   },
+   "early-with-model": {
+    "answer": "Excalidraw (excalidraw.com)",
+    "points": 1
+   }
+  }
+ }
+]

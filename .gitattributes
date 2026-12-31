@@ -1,0 +1,7 @@
+* text=auto
+# Compared letter by letter, or served as they are.
+docs/** text=auto eol=lf
+test/fixtures/** text=auto eol=lf
+*.webp binary
+# Copied into every page folder, so it has to be the same on every computer.
+src/runtime/seek-runtime.js eol=lf

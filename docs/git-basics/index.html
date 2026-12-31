@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>How to use git (the basics)</title>
+<meta name="description" content="A video as text. data-t-start and data-t-end are seconds of the video; without them, those of the element around it count. p.speech is what is said from then on. In data-scene=&quot;2d&quot;, other text is the text on the screen, listed once, where it first appears. data-see=&quot;3&quot; means that the element with data-doc=&quot;3&quot; from an earlier place is on the screen again.">
+<style>body{margin:0;font:16px sans-serif}section{display:flow-root;white-space:pre-line;min-height:100vh}pre{white-space:pre}.speech{font-style:italic}img{max-width:100%}.speech:has(~.speech[data-active]){display:none}</style>
+<script type="application/ld+json" id="transcript">{"@context":"https://schema.org","@type":"VideoObject","name":"How to use git (the basics)","duration":"PT1282S","inLanguage":"en","url":"https://www.youtube.com/watch?v=dwbHi8Bdis4"}</script>
+<script src="./seek-runtime.js"></script></head><body>
+<section data-scene=2d data-t-start=0 data-t-end=92.6 style=background:#bce>
+<p data-t-end=7.7>How to use git
+For individual projects
+Andy Balaam
+artificialworlds.net/blog<nav data-doc=1>Starting a new project
+Interrupting (stash)
+Making some changes
+Go back to what you were doing
+$git commit
+Dropped refs/stash@{0} (b6ac27b97b3db493370545b7b!
+Andy Balaam
+x
+R
+H</nav><p data-t-start=7.7 data-t-end=56.5>Contents
+Starting a new project
+Making changes
+Examining history
+• Interrupting to do something else (stash)
+• More info<p data-t-start=56.5 data-t-end=88.1>Credits
+Heavily inspired by Joel
+Spolsky's "Hg Init".
+hginit.com<p data-t-start=88.1>What's first?</p><img src=assets/inset-1.webp alt="camera picture in the corner">
+<p class=speech>Hi, my name's Andy and this is a video about how to use Git, just the basics for now. So if you've seen my previous video, hopefully I made the case for why you would want to use Git. This is just the practical things of what you do to use it and I'm only going to cover, in this video, I'm only going to cover working on your own, working on a small project on your own and then that's the simplest way to start and then we'll move on from there too.
+<p class=speech data-t-start=31.8>working with other repositories and branches and all things like that in later videos. So, first we're going to talk about how to actually start a new project, then what happens when you make some changes, then when you want to go back and look what happened, you can examine the history, and then one of the cool features of Git, just to whet your appetite of why it's worth learning all this stuff, interrupting yourself to do something else, brilliant feature. OK, so before I start, I should say...
+<p class=speech data-t-start=60.2>This video is quite heavily inspired by a tutorial, a web tutorial written by Joel Spolsky called HGinit. An excellent tutorial that explains how Mercurial works, and Mercurial, for the purposes of this video and lots of other videos, works exactly the same way as Git. Underneath there are some differences, but for the purpose of what we're talking about, it's exactly the same. So do have a look at that, it's excellent.
+<p class=speech data-t-start=89.1>OK, so let's start off by creating a new project.
+</section>
+<section data-scene=2d data-t-start=92.6 data-t-end=409.13 data-see=1 style=background:#bce>
+<p data-t-end=157.5 data-doc=5>Write some code
+$ mkdir sayings
+Add a file, modify one
+$ cd sayings
+$vim northern.txt
+northern.txt
+Ay up
+Were tha born in a barn?
+Ee by gum
+Were tha born in a barn?<p data-t-start=157.5 data-t-end=207.9>Create an empty project
+$ git init
+Initialized empty Git repository in /home/andy/sayings/.git/<pre><code data-t-start=207.9 data-t-end=264.9>Ask git what's happening
+ $ git status
+  # On branch master
+  #
+  # Initial commit
+  #
+  # Untracked files:
+     (use "git add &lt;file&gt;..." to include in what will be committed)
+<span data-t-start=236.3>  ＃＃＃
+</span>       northern.txt
+  nothing added to commit but untracked files present (use "git add" to track)</code></pre><p data-t-start=264.9 data-t-end=287.9>Add the file to source control
+$git add northern.txt<pre><code data-t-start=287.9 data-doc=9>The file is "staged"
+ $ git status
+  # On branch master
+  #
+  # Initial commit
+  #
+  # Changes to be committed:
+     (use "git rm --cached &lt;file&gt;..." to unstage)
+  ＃＃＃＃＃
+       new file: northern.txt</code></pre>
+<p class=speech data-t-start=95.1>For all of this video, we're going to be typing commands into a command console. If you get Git for Windows, it comes with something called Git Bash, which is a terminal that you can type commands into. And I suggest working with Git in that way. I don't suggest using a UI until you understand what's going on. I just find it simpler and more convenient to work with.
+<p class=speech data-t-start=117.6>So at the top you can see what we're typing in the plaque window. So what we're doing is we're making a directory called Sayings, and that's where our code is going to live. And then we're changing into that directory with the CD command. And then we're editing a file called Northern.txt. I'm choosing to edit a file with an editor called Vim, but you can use any editor you like. And then below that you can see what we're typing in as the contents of that file.
+<p class=speech data-t-start=146.5>So we're creating a file called northern.txt and putting some cliched northern sayings into that file and then saving it. So now we've got some code. We want to start tracking our code in Git. So what we type is git init. So we're inside the sayings directory. We type git init. This assumes you've got Git installed and you're either in Git Bash or you're in a Linux terminal where Git is on the path.
+<p class=speech data-t-start=175.4>So to run all of the commands in git, you just type git and then something else. So in this case, we type git init, which means initialize as in get started. And git tells you what it's done. What it does is it makes a little directory called .git inside this directory. And that's where all of the information that git needs is going to live. So even if you have subdirectories inside sayings that you're tracking and things like that, git won't make any more directories. It only makes that one .git directory in there.
+<p class=speech data-t-start=206.3>So it's put some stuff in there, which we don't need to look at. And then we can type this command that we type a lot to find out, to ask it what's going on. So the command that we use to study to get what's going on is git status. What it tells you is some stuff that we don't need to look at about the branch we're on. And then as we go further down, there's a section that says untracked files. And under untracked files, there is one file.
+<p class=speech data-t-start=234.5>called northern.txt. So what it means by untracked is this is a file that Git doesn't know anything about, that it's not yet tracking, but it's noticed that it's there. So Git, in the grand tradition of source control systems like CBS and Subversion, does notice when you've added new files, even if it knows nothing about them. Some source control systems don't notice that, and you have to remember which I found very hard to work with.
+<p class=speech data-t-start=265.7>OK, so now that we've asked Git what's going on, and we've remembered that we've added this file and we haven't told Git about it, we'll do what we do to tell Git about it. So what we do to tell Git about it is we say Git add, and then the file name. And that tells Git you should start knowing about this. And also you should put the file in the cache or the staging area, which I will talk about in a minute.
+<p class=speech data-t-start=296>Git, what the status is now, if we ask what's going on, we type git status again, what git says has changed. So previously it said untrack files, now it says changes to be committed. And there's one file listed in there as a new file, which is norden.txt. So it's important to understand when you're using Git that there are different places where your code can be.
+<p class=speech data-t-start=321.4>So when you first make a change or when you first create a file, your change is in your working tree or your working directory and not anywhere else. When you do a Git add, what that does is it tells Git to copy the changes you've made in your working tree into this thing called the index or the cache or the staging area. So the index and the cache and the staging area, they're all the same thing. And what they are is a place where
+<p class=speech data-t-start=349>you've got changes that Git knows about but are not yet in the history of changes that Git preserves forever. So really you can think of it as a place where you can work on changes that you are going to tell Git about. So what Git is saying here is changes to be committed. So what that means is if you say Git commit now it will take everything that's in this staging area
+<p class=speech data-t-start=377.1>and you'll add a message saying what you did and it will move that into the real history and it will say that will be available to other people if you make it available and if you look back through history it will be there as the latest thing that happened. So the staging area is a place where you get things ready to be put into history. So what we've done is we've created a new file and we've told Git get this ready
+<p class=speech data-t-start=406.4>to be committed by putting it in the staging area.
+</section>
+<section data-scene=2d data-t-start=409.13 data-t-end=463.93 data-see="1 9" style=background:#bce>
+<pre><code data-t-start=409.5 data-doc=9>Finish the change
+  .git/COMMIT_EDITMSG
+  First commit: started with some northern.|
+  # Please enter the commit message for your changes. Lines starting
+  # with '#' will be ignored, and an empty message aborts the commit.</code></pre>
+<p class=speech data-t-start=410.5>So we do a git commit and what that does is it opens up your favorite text editor or your pre-configured text editor with a file name that you don't care about. All you have to do is change the file and then save it and exit and git will use that as the message that it adds, the commit message or the message that describes the change you made. So there's a whole load of stuff which I've shown in black which is basically
+<p class=speech data-t-start=438.4>information that Git's giving you. Git doesn't actually use that as part of your message. It's just in the text editor that you can look at it while you're writing your change description to see what you've changed. And then the bit that I've shown in red won't show in red in your editor, but the bit that I've shown in red is your actual description of what you've done. So here I've typed first commit, started with some northern. Once I exit from that text editor,
+</section>
+<section data-scene=2d data-t-start=463.93 data-t-end=491.33 data-see=1 style=background:#bce>
+<pre><code>The commit worked
+ # On branch master
+ [master (root-commit) 813932a] First commit: started with some northern.
+  1 file changed, 3 insertions(+)
+  create mode 100644 northern.txt
+ $ git status
+ # On branch master
+ nothing to commit (working directory clean)</code></pre>
+<p class=speech data-t-start=465.6>then git commit will respond by telling us some more information that we don't need to worry about for now. But you'll notice that it prints out the message we gave. And then if we do a git status, then it says nothing to commit, working directory clean. So there's no changes anymore that are not already in history tracked by git. We haven't made any changes since the last time we committed.
+</section>
+<section data-scene=2d data-t-start=491.33 data-t-end=519.47 data-see="1 5" style=background:#bce>
+<p data-t-end=499.7>Then you do stuff<p data-t-start=499.7 data-t-end=511.9 data-doc=12>Make the fix
+Get stuck into some work
+Add a file, modify one
+$ vim southern.txt
+southern.txt
+Cor blimey
+Oi oi
+Awight lads
+Ow's it goin?
+Where to guvnor?
+Me old China
+<p class=speech data-t-start=492.3>Okay, so we've added a file. We've started off a project without a file. So now we're going to need to change some stuff, right? The first thing we're going to do is we're going to make a new file called southern.txt and we're going to put some southern style sayings into it. We're just creating a file there. We're also going to modify northern.txt and add another saying in the middle there.
+</section>
+<section data-scene=2d data-t-start=519.47 data-t-end=619.8 data-see=1 style=background:#bce>
+<pre><code data-t-end=561.9 data-doc=13>$ git status
+ # On branch master
+ # Changes not staged for commit:
+ # (use "git add &lt;file&gt;..." to update what will be committed)
+    (use "git checkout -- &lt;file&gt;..." to discard changes in working directory)
+ ＃＃＃＃＃
+     modified: southern.txt
+ # Untracked files:
+    (use "git add &lt;file&gt;.." to include in what will be committed)
+＃＃＃
+     southern.txt
+ no changes added to commit (use "git add" and/or "git commit -a")
+ Dropped refs/stash@{0} (b6ac27b97b3db493370545b7b</code></pre><p data-t-start=561.9 data-t-end=610.2>Check what you changed
+$ git diff northern.txt
+diff --git a/northern.txt b/northern.txt
+index bbb4a54..993a13e 100644
+--- a/northern.txt
++++ b/northern.txt
+@@ -1,3 +1,4 @@
+Ay up
++Eey by gum
+Were tha born in a barn?<p data-t-start=610.2>Tell git about your new file
+$git add southern.txt
+<p class=speech data-t-start=520.3>So the first thing to do is, whenever we've done anything and we want to find out what's happened, we ask Git what's going on. So Git status. And what it says is, changes not staged for commit, and there's one file in that list, which is northern.txt, and also untracked files, which is southern.txt. So what that's saying is, I do know about the file northern.txt, but there are changes in that file that I don't know about.
+<p class=speech data-t-start=548>And also there's a file that I don't know about, a new file that's appeared called southern.txt. So that's all, everything you've done basically Git tells you. So this Git status command is very useful for remembering what on earth it was you were doing. So we can ask Git what changed, so we can do git diff northern.txt and it will show us the change we've made. And there you can see we've added one saying in the middle there. If you don't know how to read a diff, basically you can ignore everything until you get near the bottom. And near the bottom
+<p class=speech data-t-start=579.5>You've got the two sayings that are unchanged, shown there, with a space at the beginning of a line to say, this is just a bit of context for you to understand where you are. And then the stuff that's actually changed is the line that starts with a plus. So e by gum has been added. That's why there's a plus next to it. So the output of git diff is a diff, which you will get used to reading, and it's very useful, won't you?
+<p class=speech data-t-start=609>Got used to it. So what we're going to do is we're going to tell git about the stuff we did. So first of all, let's tell git about our new file that we've added. So we say git add southern.txt.
+</section>
+<section data-scene=2d data-t-start=619.8 data-t-end=661.93 data-see="1 13" style=background:#bce>
+<pre><code data-doc=13>Ask git what's going on
+<span data-t-start=620.1>  # Changes to be committed:
+    (use "git reset HEAD &lt;file&gt;..." to unstage)
+ ＃＃＃＃
+      new file: southern.txt
+    (use "git add &lt;file&gt;..." to update what will be committed)</span></code></pre>
+<p class=speech data-t-start=621.3>And we're going to do a git status just to try and understand what's going on. So it says changes to be committed southern.txt and then changes not staged to commit northern.txt. So what that means is southern.txt has been moved into the index or the cache or the staging area.
+<p class=speech data-t-start=640>Git now knows about it and the version of Southern.txt that we have in our working directory is now also in this staging area. But what it's saying about Northern.txt is you've got changes to Northern.txt that are not in the staging area, they're only in your working directory. So you've made changes but you haven't yet told Git about it.
+</section>
+<section data-scene=2d data-t-start=661.93 data-t-end=748.13 data-see=1 style=background:#bce>
+<p data-t-end=718.3>Tell git you changed a file
+$git add northern.txt<p data-t-start=718.3>Ask git what's going on
+$ git status
+# On branch master
+# Changes to be committed:
+(use "git reset HEAD &lt;file&gt;..." to unstage)
+＃＃＃＃＃
+modified: northern.txt
+new file: southern.txt
+<p class=speech data-t-start=663.3>So the way that we tell Git that we've made changes to Northern.txt
+<p class=speech data-t-start=667.5>is exactly the same way we tell it we've made a new file. So Git doesn't really care much about the difference between creating a new file and modifying a file. All it wants to know is what stuff do you want to put into the next commit. If you want to put these changes or this new file into the next commit, then you do git add and give the file name. So what we're saying is, so this is going to be the most confusing thing for you using Git, especially if you're used to using other version control systems.
+<p class=speech data-t-start=696.1>Git has this staging area in between the working tree and the real history. It's really, really useful, and I will hopefully, in some videos, show you some of the ways it is really useful. But what it means is that when you've made a change, you need to do a Git add to move that change, or populate that change, into the staging area. Now we've told Git about Southern.txt's, this new file, and about Northern.txt, which we've changed.
+<p class=speech data-t-start=724.6>When we say git status it says changes to be committed so that's telling you what is in the staging area. What's in the staging area now is northern.txt and southern.txt and there are no changes in our working tree after stuff that we've added to the staging area so there's no other output listed. It's just telling us I've got changes to two files that are going to be committed when you do a git commit.
+</section>
+<section data-scene=2d data-t-start=748.13 data-t-end=757.33 data-see="1 9" style=background:#bce>
+<pre><code data-t-start=748.5 data-doc=9>Added some southern, and a new northern.|
+   (use "git reset HEAD &lt;file&gt;..." to unstage)
+      modified: northern.txt</code></pre>
+<p class=speech data-t-start=748.7>So let's do a git commit.
+<p class=speech data-t-start=750.1>So we type in git commit, and we type in a message which is added some southern and a new northern. Save that file, and git will print out some stuff saying I've done that commit.
+</section>
+<section data-scene=2d data-t-start=757.33 data-t-end=767.87 data-see=1 style=background:#bce>
+<pre><code>The commit worked
+ [master 9af3c75] Added some southern, and a new northern.
+  2 files changed, 4 insertions(+)
+  create mode 100644 southern.txt
+ $ git status
+ # On branch master
+  nothing to commit (working directory clean)</code></pre><img src=assets/inset-2.webp alt="camera picture in the corner">
+<p class=speech data-t-start=761.9>And when we say git status now, it'll say you haven't done anything. OK.
+</section>
+<section data-scene=2d data-t-start=767.87 data-t-end=785.73 data-see=1 style=background:#bce>
+<p>Examining history
+Why, why, why?
+<p class=speech>So that was how we make some changes and put them into git's history. So the next thing we might well want to do is find out what we did in the past, and hopefully why.
+<p class=speech data-t-start=781.5>by looking back into the history of the changes.
+</section>
+<section data-scene=2d data-t-start=785.73 data-t-end=939.8 data-see=1 style=background:#bce>
+<p>Examining history
+What happened before?
+$ git log
+<span data-t-end=872.1>commit c5ec6fd107c540d4e21c0f8ef09678cf3922edbf
+Author: Andy Balaam &lt;andybalaam at artificialworlds.net&gt;
+</span><span data-t-start=872.1>Details
+</span><span data-t-end=872.1>Date: Fri Mar 15 10:36:43 2013 +0000
+Added some southern, and a new northern.
+</span><span data-t-start=872.1>$ git show de27
+</span>commit de27edc0c3667569ce7736de376e1787b1284208
+Author: Andy Balaam &lt;andybalaam at artificialworlds.net&gt;
+Date: Fri Mar 15 10:33:45 2013 +0000
+First commit: started with some northern.
+diff --git a/northern.txt b/northern.txt
+new file mode 100644
+index 0000000..bbb4a54
+--- /dev/null
++++ b/northern.txt
+@@-0,0+1,3 @@
++Ay up
++Were tha born in a barn?
+<p class=speech data-t-start=787.8>The basic command for finding out what happened in the past is git log. So you just type git and then log and you can see that there are two commits being described here. So the first line where it says commit and then a whole load of numbers and letters, that's the unique identifier for this change that you've made. So the change that you've made is this one which you described as
+<p class=speech data-t-start=809>added some southern and a new northern. Well, the way Git identifies that uniquely is with this very long number, which pretty much uniquely in the world identifies that change in that repository. What this means is if loads of people are working on the same pieces of code in different places, there's no way Git will confuse your change with their change, because it will have a different number here. That's an SHA1.
+<p class=speech data-t-start=839.4>hash of a load of stuff, if you're interested. So the log will also tell you the author, which is me, and the date that the change was made. So you can see there are two changes. There's the first thing we did at the bottom, and then the second thing we did after, so it's a bit like a blog, it goes upwards. So what we might want to do is...
+<p class=speech data-t-start=868.8>find out exactly what we did in one of these commits. So the way we do that is we say git show, and then we type the first few characters of that commit ID. So we've only typed de27. That was enough for Git to know what we're talking about. You basically have to type enough so that Git only has one change that starts with those letters and numbers.
+<p class=speech data-t-start=892.4>And then git will be fine with it. So you could have typed a whole lot. We could have typed git show de27edc0 blah, blah, blah, blah, blah, blah, blah, blah, blah, which you might want to paste in. That would be fine. But if you're typing it manually, you only need the first four or six characters normally to get to know what you're talking about. So we say git show, and it tells us again who did it, what the date was, what the commit message was. But it also shows you a diff showing you the changes that were made. So here we can see.
+<p class=speech data-t-start=919.9>northern.txt was created so there's a load of pluses because all the lines in northern.txt were added because there was no file beforehand and so git will do a diff of everything that happened as part of that change in this case we only changed one file created one file okay so that's how you go back and look at what happened and that diff will show you all the different stuff that happened in all the files that you changed
+</section>
+<section data-scene=2d data-t-start=939.8 data-t-end=964.4 data-see=1 style=background:#bce>
+<p>STOP AND DO WHAT I WANT
+□ x
+<p class=speech data-t-start=952.5>Now let's look at one of the real killer features, one of the things I love when I'm working with Git. It's really nice to use. And that is called stash. And it's all about interrupting what you're doing to do something else.
+</section>
+<section data-scene=2d data-t-start=964.4 data-t-end=982.93 data-see="1 12" style=background:#bce>
+<p class=speech data-t-start=965.2>So let's imagine we're just doing our normal work. We edit southern.txt and we add a whole load of phrases at the end of southern.txt. This code's not ready to check in yet. It's just something that we're working on.
+</section>
+<section data-scene=2d data-t-start=982.93 data-t-end=1044.67 data-see="1 13" style=background:#bce>
+<p data-t-start=1015.9>Just stash it
+$ git stash
+Saved working directory and index state WIP on master: 9af3c75 Added some south
+HEAD is now at 9af3c75 Added some southern, and a new northern.
+$ git status
+# On branch master
+nothing to commit (working directory clean)
+<p class=speech>And then suddenly, an urgent customer issue pops up. Well, what do you do whenever you want to know what's going on? You type git status just to remember what you're doing. And what we're doing is we've got one set of changes not staged for commit in sudden.txt. So our working tree has got some changes in that we haven't yet put into the staging area. We want to forget about that stuff for now.
+<p class=speech data-t-start=1012.1>That's not relevant to the customer issue. We've just got to get it out of the way. So git has this brilliant command for just getting it out of the way. It's called git stash. So you type git stash, and it just puts it somewhere you don't care where. It's just not in your way anymore. It just sticks it somewhere. And now if you say git status, it says nothing to commit. So you're back to a completely clean working environment based on the code you had before you started making those changes.
+<p class=speech data-t-start=1040.2>So now you're free to fix this customer bug, and then go back to what you were doing.
+</section>
+<section data-scene=2d data-t-start=1044.67 data-t-end=1229.47 data-see="1 12 13" style=background:#bce>
+<pre><code data-t-start=1151.9 data-t-end=1200.9 data-doc=13>$ git stash pop
+ Auto-merging southern.txt</code></pre><p data-t-start=1056 data-t-end=1102.5>Check in the fix
+$ git add .
+$ git commit -m "Fixed urgent C/G issue"
+[master 12c3148] Fixed urgent C/G issue
+1 file changed, 1 insertion(+), 1 deletion(-)<p data-t-start=1102.5 data-t-end=1151.9>$ git stash list
+stash@{0}: WIP on master: 9af3c75 Added some southern, and a new northern.<p data-t-start=1200.9>$ git diff southern.txt
+diff --git a/southern.txt b/southern.txt
+index 624bd2a..1d34fc0 100644
+--- a/southern.txt
++++ b/southern.txt
+@@ -1,3 +1,7 @@
+Gor blimey
+Oi oi
++Awight lads
++Ow's it goin?
++Where to guvnor?
++Me old China
+<p class=speech data-t-start=1046.2>So let's make the fix. We've got to fix some of the spelling in Southern.txt. So edit Southern.txt. Make the change that you need to make. And then we can check it in. So the way we check it in is we use git add. You can give a directory to git add. So what I've done here is I've said git add dot, which means git add the current directory. And what that does is
+<p class=speech data-t-start=1069>It looks for everything you've changed in your working tree in this directory, and adds it to the staging area, puts it into the staging area. So it's a quick way of just saying everything in this directory. And then I've done a quick way of committing as well, which is instead of just typing git commit and then having a text editor open up, I've said git commit minus m, and I've given the description of my change right there on the command line. And git committed it quite happily.
+<p class=speech data-t-start=1100.3>right there and then. So we've finished with our customer, but what we want to do is go back to what we were doing before. So let's have a look at what we've stashed. So we can stash all kinds of things, and a stash is like a mini branch. So Git remembers where you were before you stashed, and that helps it merge stuff back in when you want it to. So we're going to say git stash list, which tells us everything that we've stashed. So in our case,
+<p class=speech data-t-start=1126.8>We've only stashed one thing. And the message here that it shows you is a little bit confusing, because it's not a message that you supplied to say you were stashing. It's the last message before you stashed, because we didn't supply a message, did we? So we just said git stash. So what git's saying is, you've got some changes that are on top of this change, which is called added some southern and a new northern. OK, so there's one thing stashed. So all we want to do is
+<p class=speech data-t-start=1154.9>unstash it so the way you unstash the latest thing you stashed is you say git stash pop because it's like a stack if that makes any sense to you basically the last thing you stashed you can get back by saying git stash pop and what it does is it takes the changes that you were working on in southern.txt and it reapplies them to the current code and now obviously the current code has changed because southern.txt was part of that bug fix that we made
+<p class=speech data-t-start=1184.1>But fortunately for us Git just knows how to deal with that and in this case it deals with it brilliantly. Sometimes you'll have to do manual merging if Git can't work out how the two changes fit together. But in this case we just say git stash pop and it says yes I've done it and we can ask it what sudden.txt looks like now and if we do that by doing git diff sudden.txt what we can see is that our spelling correction
+<p class=speech data-t-start=1212.6>for core blimey is included which was our customer fix but also the changes we were working on before that have also gone in so Git has just happily merged those changes together and is ready for us to carry on working on the changes we were working on before as if nothing happened and that's one of the real killer features of Git I love that it works so well in practice and it just means you can just say forget what I was doing do something else okay
+</section>
+<section data-scene=2d data-t-start=1229.47 data-t-end=1282 data-see=1 style=background:#bce>
+<p>More info
+Videos youtube.com/user/ajbalaam
+Twitter @andybalaam
+Blog artificialworlds.net/blog
+Projects artificialworlds.net
+<p class=speech data-t-start=1243>And that's it for today. Hopefully we'll have more videos on how to do branching, how to work with other people using Git, how to do cool stuff like only checking part of my changes to a file. There's so much good stuff. Hopefully I'll do some more on it. If you want to subscribe to videos on YouTube, go to the YouTube URL. You can follow me on Twitter, find out about new blog posts and videos.
+<p class=speech data-t-start=1270.4>You can go and look at the blog there on artificialworlds.net You can look at various open source projects and stuff general fiddling around that I've done on artificialworlds.net and thanks for watching.
+</section>
+</body></html>

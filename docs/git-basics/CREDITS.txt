@@ -1,0 +1,11 @@
+The text and pictures in this folder come from this video:
+
+  How to use git (the basics)
+  by Andy Balaam (https://www.youtube.com/@ajbalaam)
+  https://www.youtube.com/watch?v=dwbHi8Bdis4
+
+It is marked on YouTube as "Creative Commons Attribution license (reuse allowed)":
+  https://creativecommons.org/licenses/by/4.0/
+
+Changed: vid2html converted the video to text and still pictures, without editing.
+The author has not endorsed this. seek-runtime.js is part of vid2html (Apache-2.0).

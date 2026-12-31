@@ -1,7 +1,8 @@
 {
   "name": "vid2html",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Local video-to-HTML compiler: turns 2D and mixed videos into compact, deterministic, semantic HTML bundles.",
   "type": "module",
   "engines": {
@@ -19,22 +20,22 @@
   "scripts": {
     "build": "npm run build -w seek2mp4 && tsc -p tsconfig.json",
     "build:native": "node vendor/seek2mp4/scripts/build-native-gyp.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p bench/tsconfig.json",
+    "typecheck": "npm run build && tsc -p bench/tsconfig.json",
     "test": "vitest run",
     "test:gpu": "npm run build && vitest run --config vitest.gpu.config.ts",
     "test:stress": "npm run build && node bench/osr-stress.mjs 100 --report out/osr-stress.json",
     "bench": "npm run build && node bench/run.ts"
   },
   "devDependencies": {
-    "@types/jsdom": "^30.0.0",
-    "@types/node": "^22.15.0",
-    "jsdom": "^31.3.0",
-    "node-gyp": "^13.2.0",
-    "typescript": "^5.8.3",
-    "vitest": "^5.1.2"
+    "@types/jsdom": "30.0.0",
+    "@types/node": "22.20.8",
+    "jsdom": "31.3.0",
+    "node-gyp": "13.2.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   },
   "dependencies": {
-    "parse5": "^8.1.1",
-    "zod": "^4.6.7"
+    "parse5": "8.1.1",
+    "zod": "4.6.7"
   }
 }
